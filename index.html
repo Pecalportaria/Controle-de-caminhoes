@@ -2265,6 +2265,23 @@ function abrirRevisao() {
     maskHora(document.getElementById(id));
     document.getElementById(id).addEventListener('input', atualizarCorHoraRevisao);
   });
+  // Entrada e saída são excludentes: digitar uma hora num campo apaga o outro
+  // (vale nos dois sentidos). Digitar entrada também cancela o Stand By.
+  document.getElementById('r-entrada').addEventListener('input', function () {
+    if (!this.value) return;
+    document.getElementById('r-saida').value = '';
+    if (vals.standBy) {
+      vals.standBy = false;
+      document.getElementById('r-standby-aviso').style.display = 'none';
+      document.getElementById('r-saida').disabled = false;
+    }
+    atualizarCorHoraRevisao();
+  });
+  document.getElementById('r-saida').addEventListener('input', function () {
+    if (!this.value) return;
+    document.getElementById('r-entrada').value = '';
+    atualizarCorHoraRevisao();
+  });
   // Stand By / Carreta pendente / Destino pendente são definidos lá nos
   // passos anteriores; aqui só refletimos o estado, sem checkbox.
   document.getElementById('r-standby-aviso').style.display = vals.standBy ? 'inline-block' : 'none';
@@ -2330,6 +2347,7 @@ function confirmarSalvar() {
   if (!vals.motorista) { toast('Informe o motorista'); return; }
   if (!vals.data) { toast('Informe a data'); return; }
   if (!vals.entrada && !vals.saida && !vals.standBy) { toast('Informe entrada, saída ou stand by'); return; }
+  if (vals.entrada && vals.saida) { toast('Informe apenas entrada OU saída'); return; }
   if (vals.entrada && !horaValida(vals.entrada)) { avisoHoraErrada(vals.entrada); return; }
   if (vals.saida && !horaValida(vals.saida)) { avisoHoraErrada(vals.saida); return; }
   if (!vals.destino && !vals.destinoPendente) { toast('Informe o destino'); return; }
