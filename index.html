@@ -2801,6 +2801,10 @@ function showTab(t) {
     toast('Área restrita — digite a senha ou faça login');
     return;
   }
+  // Ao entrar na aba Registros vinda de outra tela, a data volta sempre para hoje
+  // (mesmo que o app não tenha sido fechado e mesmo que a data tenha virado).
+  const vinhaDaLista = document.getElementById('tab-lista').classList.contains('active');
+  if (t === 'lista' && !vinhaDaLista) document.getElementById('filtro-data').value = hoje();
   document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
   document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
   document.getElementById('tab-'+t).classList.add('active');
