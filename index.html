@@ -358,23 +358,23 @@ input[type="date"]::-webkit-calendar-picker-indicator{display:none}
 /* ── Teclado próprio do app ── */
 #kb-app{position:fixed;left:0;right:0;bottom:0;z-index:450;display:none;background:#0A1628;border-top:2px solid #1565C0;padding:8px 6px calc(8px + env(safe-area-inset-bottom,0px));box-sizing:border-box;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 body.kb-aberto #kb-app{display:block}
-.kb-row{display:flex;gap:5px;margin-bottom:5px;justify-content:center}
-.kb-key{flex:1;min-width:0;height:50px;display:flex;align-items:center;justify-content:center;background:#1A3358;color:#fff;border-radius:9px;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:22px;cursor:pointer}
+.kb-row{display:flex;gap:6px;margin-bottom:6px;justify-content:center}
+.kb-key{flex:1;min-width:0;height:clamp(52px,7.4dvh,70px);display:flex;align-items:center;justify-content:center;background:#1A3358;color:#fff;border-radius:10px;font-family:Roboto,'Segoe UI','Helvetica Neue',Arial,sans-serif;font-weight:400;font-size:26px;cursor:pointer}
 .kb-key:active{background:#1565C0}
-.kb-key.num{height:62px;font-size:32px}
-.kb-key.dig{height:54px;font-size:26px}
-.kb-key.esp{background:#102040;font-size:16px;letter-spacing:.03em}
-.kb-key.num.esp{font-size:30px}
-.kb-key.ok{background:#2E7D32;font-size:20px}
+.kb-key.num{height:clamp(68px,9.8dvh,94px);font-size:40px}
+.kb-key.dig{height:clamp(56px,7.9dvh,74px);font-size:30px}
+.kb-key.esp{background:#102040;font-size:17px;letter-spacing:.02em}
+.kb-key.ok{background:#2E7D32;font-size:21px;font-weight:500}
 .kb-key.ok:active{background:#43A047}
 .kb-key.on{background:#1565C0}
+.kb-key.num.esp{font-size:32px}
 .kb-key.w15{flex:1.5}
 .kb-key.w2{flex:2}
-.kb-pad{display:flex;justify-content:center;padding:0 4.5%}
-body.kb-aberto .modal{max-height:calc(100dvh - var(--kb-h,300px) - 16px)}
-body.kb-aberto .painel-form{max-height:calc(100dvh - var(--kb-h,300px) - 16px);overflow-y:auto}
+.kb-key.w35{flex:3.5}
+body.kb-aberto .modal{max-height:calc(100dvh - var(--kb-h,340px) - 16px)}
+body.kb-aberto .painel-form{max-height:calc(100dvh - var(--kb-h,340px) - 16px);overflow-y:auto}
 body.kb-aberto .modal-overlay.open.teclado-aberto,body.kb-aberto .painel-overlay.open.teclado-aberto{align-items:flex-start!important;padding-top:10px}
-body.kb-aberto .acesso-restrito-box{padding-bottom:var(--kb-h,300px)}
+body.kb-aberto .acesso-restrito-box{padding-bottom:var(--kb-h,340px)}
 </style>
 </head>
 <body>
@@ -467,7 +467,7 @@ body.kb-aberto .acesso-restrito-box{padding-bottom:var(--kb-h,300px)}
     </div>
     <div style="display:flex;gap:6px;margin-bottom:6px;align-items:center">
       <span style="font-size:10px;color:#546E7A;font-weight:600;white-space:nowrap;text-transform:uppercase;letter-spacing:.06em">Motorista</span>
-      <input type="text" id="hist-motorista" placeholder="Nome do motorista"
+      <input inputmode="none" data-kb="texto" type="text" id="hist-motorista" placeholder="Nome do motorista"
         autocomplete="off"
         onfocus="_historicoModoExato=null;this.value='';document.getElementById('hist-cavalo').value='';document.getElementById('hist-carreta').value='';renderHistorico()"
         onkeydown="this._ultimaTecla=event.key;if(event.key==='Enter'){event.preventDefault();renderHistorico();this.blur()}"
@@ -541,7 +541,7 @@ body.kb-aberto .acesso-restrito-box{padding-bottom:var(--kb-h,300px)}
     <div class="form-card">
       <div class="form-row" onclick="this.querySelector('input')?.focus()" style="cursor:text"><div class="form-label">Cavalo</div><div class="form-input-wrap"><input inputmode="none" data-kb="placa" type="text" id="e-cavalo" maxlength="4" autocomplete="off" oninput="this.value=this.value.toUpperCase()"></div></div>
       <div class="form-row" onclick="this.querySelector('input')?.focus()" style="cursor:text"><div class="form-label">Carreta</div><div class="form-input-wrap"><input inputmode="none" data-kb="placa" type="text" id="e-carreta" maxlength="7" autocomplete="off" oninput="limiteCarreta(this);if(carretaEhCavalo(this.value))setEditSit('vazio')"></div></div>
-      <div class="form-row" onclick="this.querySelector('input')?.focus()" style="cursor:text"><div class="form-label">Motorista</div><div class="form-input-wrap"><input type="text" id="e-motorista" autocomplete="off" onkeydown="this._ultimaTecla=event.key" oninput="autocompletarMotoristaEdicao(this)"></div></div>
+      <div class="form-row" onclick="this.querySelector('input')?.focus()" style="cursor:text"><div class="form-label">Motorista</div><div class="form-input-wrap"><input inputmode="none" data-kb="texto" type="text" id="e-motorista" autocomplete="off" onkeydown="this._ultimaTecla=event.key" oninput="autocompletarMotoristaEdicao(this)"></div></div>
       <div class="form-row" onclick="this.querySelector('input')?.focus()" style="cursor:text"><div class="form-label">Data</div><div class="form-input-wrap"><input type="date" id="e-data" onclick="this.showPicker&&this.showPicker()" style="width:100%;padding:12px 14px;border:none;outline:none;font-family:'Barlow',sans-serif;font-size:15px;color:#fff;background:transparent"><svg class="icone-calendario-inline" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#90CAF9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:12px"><rect x="3" y="5" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/></svg></div></div>
       <div class="form-row">
         <div class="form-label">Horário</div>
@@ -551,7 +551,7 @@ body.kb-aberto .acesso-restrito-box{padding-bottom:var(--kb-h,300px)}
         </div>
       </div>
       <div class="form-row"><div class="form-label">Situação</div><div class="sit-inline"><button class="sit-btn" id="e-sit-car" onclick="setEditSit('carregado',true)">Carregado</button><button class="sit-btn" id="e-sit-vaz" onclick="setEditSit('vazio')">Vazio</button></div></div>
-      <div class="form-row" onclick="this.querySelector('input')?.focus()" style="cursor:text;border-bottom:none"><div class="form-label">Destino</div><div class="form-input-wrap"><input type="text" id="e-destino" autocomplete="off" onkeydown="this.dataset.lastKey=event.key" oninput="this.value=this.value.toUpperCase();this.style.color='';this.dataset.sugestao='0';document.getElementById('e-destino-sugestao-hint').style.display='none';if(this.dataset.lastKey!=='Backspace'&&this.dataset.lastKey!=='Delete')autocompletarDestino(this);" style="width:100%;padding:12px 14px;border:none;outline:none;font-family:'Barlow',sans-serif;font-size:15px;color:#fff;background:transparent;position:relative;z-index:2"></div></div>
+      <div class="form-row" onclick="this.querySelector('input')?.focus()" style="cursor:text;border-bottom:none"><div class="form-label">Destino</div><div class="form-input-wrap"><input inputmode="none" data-kb="texto" type="text" id="e-destino" autocomplete="off" onkeydown="this.dataset.lastKey=event.key" oninput="this.value=this.value.toUpperCase();this.style.color='';this.dataset.sugestao='0';document.getElementById('e-destino-sugestao-hint').style.display='none';if(this.dataset.lastKey!=='Backspace'&&this.dataset.lastKey!=='Delete')autocompletarDestino(this);" style="width:100%;padding:12px 14px;border:none;outline:none;font-family:'Barlow',sans-serif;font-size:15px;color:#fff;background:transparent;position:relative;z-index:2"></div></div>
       <div id="e-destino-sugestao-hint" style="display:none;font-size:11px;color:#43A047;padding:0 14px 10px;letter-spacing:.04em">✦ Sugestão baseada no histórico deste cavalo — toque para editar</div>
     </div>
     <button class="btn-save" onclick="salvarEdicao()">Salvar alterações</button>
@@ -568,7 +568,7 @@ body.kb-aberto .acesso-restrito-box{padding-bottom:var(--kb-h,300px)}
     <div class="form-card">
       <div class="form-row"><div class="form-label">Cavalo</div><div class="form-input-wrap"><input inputmode="none" data-kb="placa" type="text" id="r-cavalo" maxlength="4" autocomplete="off" oninput="this.value=this.value.toUpperCase()"></div></div>
       <div class="form-row" style="position:relative"><div class="form-label">Carreta</div><div class="form-input-wrap"><input inputmode="none" data-kb="placa" type="text" id="r-carreta" maxlength="7" autocomplete="off" oninput="limiteCarreta(this);_renderRevisaoSit()"></div><span id="r-carreta-pendente-aviso" style="display:none;position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:16px;pointer-events:none">🕓</span></div>
-      <div class="form-row"><div class="form-label">Motorista</div><div class="form-input-wrap"><input type="text" id="r-motorista" autocomplete="off" onkeydown="this._ultimaTecla=event.key" oninput="autocompletarMotoristaReg(this)"></div></div>
+      <div class="form-row"><div class="form-label">Motorista</div><div class="form-input-wrap"><input inputmode="none" data-kb="texto" type="text" id="r-motorista" autocomplete="off" onkeydown="this._ultimaTecla=event.key" oninput="autocompletarMotoristaReg(this)"></div></div>
       <div class="form-row"><div class="form-label">Data</div><div class="form-input-wrap"><input type="date" id="r-data" onclick="this.showPicker&&this.showPicker()" style="width:100%;padding:12px 14px;border:none;outline:none;font-family:'Barlow',sans-serif;font-size:15px;color:#fff;background:transparent"><svg class="icone-calendario-inline" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#90CAF9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:12px"><rect x="3" y="5" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/></svg></div></div>
       <div class="form-row">
         <div class="form-label">Horário</div>
@@ -578,7 +578,7 @@ body.kb-aberto .acesso-restrito-box{padding-bottom:var(--kb-h,300px)}
         </div>
       </div>
       <div class="form-row"><div class="form-label">Situação</div><div class="sit-inline"><button class="sit-btn" id="r-sit-car" onclick="setRevisaoSit('carregado')">Carregado</button><button class="sit-btn" id="r-sit-vaz" onclick="setRevisaoSit('vazio')">Vazio</button></div></div>
-      <div class="form-row" style="border-bottom:none;position:relative"><div class="form-label">Destino</div><div class="form-input-wrap"><input type="text" id="r-destino" autocomplete="off" onkeydown="this.dataset.lastKey=event.key" oninput="this.value=this.value.toUpperCase();if(this.dataset.lastKey!=='Backspace'&&this.dataset.lastKey!=='Delete')autocompletarDestino(this);"></div><span id="r-destino-pendente-aviso" style="display:none;position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:16px;pointer-events:none">🕓</span></div>
+      <div class="form-row" style="border-bottom:none;position:relative"><div class="form-label">Destino</div><div class="form-input-wrap"><input inputmode="none" data-kb="texto" type="text" id="r-destino" autocomplete="off" onkeydown="this.dataset.lastKey=event.key" oninput="this.value=this.value.toUpperCase();if(this.dataset.lastKey!=='Backspace'&&this.dataset.lastKey!=='Delete')autocompletarDestino(this);"></div><span id="r-destino-pendente-aviso" style="display:none;position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:16px;pointer-events:none">🕓</span></div>
     </div>
     <button onclick="confirmarSalvar()" style="width:100%;padding:14px;background:#2E7D32;color:#fff;border:none;border-radius:var(--radius-lg);font-family:'Barlow Condensed',sans-serif;font-size:15px;font-weight:700;cursor:pointer;text-transform:uppercase;letter-spacing:.06em">Confirmar ✓</button>
   </div>
@@ -824,14 +824,14 @@ body.kb-aberto .acesso-restrito-box{padding-bottom:var(--kb-h,300px)}
 
       <div class="form-row"><div class="form-label">Cavalo</div><div class="form-input-wrap"><input inputmode="none" data-kb="placa" type="text" id="ajp-cavalo" maxlength="4" autocomplete="off" placeholder="Ex: 1D71" oninput="this.value=this.value.toUpperCase()"></div></div>
       <div class="form-row"><div class="form-label">Carreta</div><div class="form-input-wrap"><input inputmode="none" data-kb="placa" type="text" id="ajp-carreta" maxlength="7" autocomplete="off" placeholder="Opcional" oninput="limiteCarreta(this)"></div></div>
-      <div class="form-row"><div class="form-label">Motorista</div><div class="form-input-wrap"><input type="text" id="ajp-motorista" autocomplete="off" placeholder="Opcional" oninput="this.value=this.value.toUpperCase()"></div></div>
+      <div class="form-row"><div class="form-label">Motorista</div><div class="form-input-wrap"><input inputmode="none" data-kb="texto" type="text" id="ajp-motorista" autocomplete="off" placeholder="Opcional" oninput="this.value=this.value.toUpperCase()"></div></div>
 
       <div style="display:flex;gap:8px;margin:12px 0">
         <button type="button" id="ajp-sit-car" class="painel-sit-btn" onclick="setAjpSituacao('carregado')">Carregado</button>
         <button type="button" id="ajp-sit-vaz" class="painel-sit-btn on-vaz" onclick="setAjpSituacao('vazio')">Vazio</button>
       </div>
 
-      <div class="form-row" style="border-bottom:none"><div class="form-label">Motivo</div><div class="form-input-wrap"><input type="text" id="ajp-motivo" autocomplete="off" placeholder="Ex: Caminhão vendido / comprado"></div></div>
+      <div class="form-row" style="border-bottom:none"><div class="form-label">Motivo</div><div class="form-input-wrap"><input inputmode="none" data-kb="texto" data-caixa="baixa" type="text" id="ajp-motivo" autocomplete="off" placeholder="Ex: Caminhão vendido / comprado"></div></div>
 
       <div style="display:flex;gap:8px;margin:16px 0 14px">
         <button class="btn-salvar" style="flex:1;background:#2E7D32" onclick="confirmarAjustePatio('incluir')">➕ Incluir no Pátio</button>
@@ -933,7 +933,7 @@ body.kb-aberto .acesso-restrito-box{padding-bottom:var(--kb-h,300px)}
     <div id="porteiros-lista" style="margin-bottom:14px"></div>
     <div style="border-top:1px solid #1565C040;padding-top:14px">
       <div style="font-size:11px;font-weight:700;color:#546E7A;text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Adicionar porteiro</div>
-      <input type="text" id="novo-porteiro-nome" placeholder="Nome" autocomplete="off"
+      <input inputmode="none" data-kb="texto" type="text" id="novo-porteiro-nome" placeholder="Nome" autocomplete="off"
         oninput="this.value=this.value.toUpperCase()"
         style="width:100%;padding:11px 14px;background:#102040;border:1px solid #1565C040;border-radius:var(--radius);font-family:'Barlow',sans-serif;font-size:14px;color:#fff;outline:none;margin-bottom:8px">
       <input inputmode="none" data-kb="num" type="password" id="novo-porteiro-senha" placeholder="Senha numérica"
@@ -2119,7 +2119,7 @@ function renderStep() {
     const hintPendente = (s.key==='destino') ? '<div style="font-size:11px;color:#546E7A;text-align:center;margin-top:10px">Deixe em branco e toque em Próximo para marcar como pendente 🕓</div>'
                         : (s.key==='carreta') ? '<div style="font-size:11px;color:#546E7A;text-align:center;margin-top:10px">Deixe em branco para escolher o tipo (ou definir depois 🕓)</div>'
                         : '';
-    cont.innerHTML = hint+'<input type="text" id="painel-inp" class="painel-input" placeholder="'+s.ph+'" maxlength="'+s.maxlen+'" inputmode="'+((['cavalo','carreta'].includes(s.key)||s.tipo==='hora'||s.mode==='numeric')?'none':s.mode)+'"'+(['cavalo','carreta'].includes(s.key)?' data-kb="placa"':((s.tipo==='hora'||s.mode==='numeric')?' data-kb="num"':''))+' value="'+val+'" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="'+inputStyle+'">'+hintPendente;
+    cont.innerHTML = hint+'<input type="text" id="painel-inp" class="painel-input" placeholder="'+s.ph+'" maxlength="'+s.maxlen+'" inputmode="none"'+(['cavalo','carreta'].includes(s.key)?' data-kb="placa"':((s.tipo==='hora'||s.mode==='numeric')?' data-kb="num"':' data-kb="texto"'))+' value="'+val+'" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="'+inputStyle+'">'+hintPendente;
     setTimeout(()=>{
       const inp = document.getElementById('painel-inp');
       if (!inp) return;
@@ -4930,10 +4930,9 @@ if ('serviceWorker' in navigator) {
 </script>
 
 <script>
-// ── Teclado próprio do app (números grandes) ──
-// Campos marcados com data-kb="num" (hora/senha numérica), "placa" (cavalo/carreta)
-// ou "senha" (senha completa) usam este teclado e não o do celular.
-// Campos de texto livre (motorista, destino, nome, motivo) seguem com o teclado normal.
+// ── Teclado próprio do app (teclas grandes) ──
+// data-kb="num" (hora/senha numérica), "placa" (cavalo/carreta), "senha" (senha completa)
+// ou "texto" (nomes, destino, motivo — com espaço e acentos).
 (function () {
   const kb = document.createElement('div');
   kb.id = 'kb-app';
@@ -4943,19 +4942,32 @@ if ('serviceWorker' in navigator) {
 
   const LINHAS = {
     abc: ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'],
-    sym: ['!@#$%^&*()', '-_+=/\\|:;"', "'~`,.?[]{}"]
+    sym: ['!@#$%^&*()', '-_+=/\\|:;"', "'~`,.?[]{}"],
+    acc: ['ÁÀÂÃÉÊÍÓÔÕ', "ÚÜÇÑ-./,'&", '()@#:;?!"+']
   };
 
+  function esc(c) { return c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : c; }
   function tecla(cod, rot, cls) {
     return '<div class="kb-key ' + (cls || '') + '" data-k="' + cod + '">' + rot + '</div>';
   }
-  function linha(h, extra) { return '<div class="kb-row' + (extra ? ' ' + extra : '') + '">' + h + '</div>'; }
+  function linha(h) { return '<div class="kb-row">' + h + '</div>'; }
   function chars(str, cls, caixa) {
     return [...str].map(c => {
       const v = caixa === 'baixa' ? c.toLowerCase() : c;
-      const cod = 'c:' + (v === '"' ? '&quot;' : v);
-      return tecla(cod, v === '&' ? '&amp;' : v === '<' ? '&lt;' : v === '>' ? '&gt;' : v, cls);
+      const cod = 'c:' + (v === '"' ? '&quot;' : esc(v));
+      return tecla(cod, esc(v), cls);
     }).join('');
+  }
+
+  function caixaBase() {
+    if (modo === 'senha') return 'baixa';
+    if (modo === 'texto') return (alvo && alvo.dataset.caixa === 'baixa') ? 'baixa' : 'alta';
+    return 'alta';
+  }
+  function caixaAtual() {
+    const b = caixaBase();
+    if (!maiusc || modo === 'placa') return b;
+    return b === 'alta' ? 'baixa' : 'alta';
   }
 
   function render() {
@@ -4966,22 +4978,26 @@ if ('serviceWorker' in navigator) {
       h += linha(chars('789', 'num'));
       h += linha(tecla('bs', '⌫', 'num esp') + chars('0', 'num') + tecla('ok', 'OK', 'num ok'));
     } else {
-      const senha = modo === 'senha';
-      const caixa = (senha && !maiusc) ? 'baixa' : 'alta';
+      const completo = modo === 'senha' || modo === 'texto';
+      const caixa = caixaAtual();
+      const simb = completo && pagina === 'sym';
+      const rotPg = modo === 'texto' ? 'ÁÇ' : '#+=';
       h += linha(chars('1234567890', 'dig'));
-      if (pagina === 'sym' && senha) {
-        h += linha(chars(LINHAS.sym[0]));
-        h += linha(chars(LINHAS.sym[1]));
-        h += linha(chars(LINHAS.sym[2]));
+      if (simb) {
+        const L = modo === 'texto' ? LINHAS.acc : LINHAS.sym;
+        h += linha(chars(L[0], '', caixa));
+        h += linha(chars(L[1], '', caixa));
+        h += linha(chars(L[2], '', caixa));
       } else {
         h += linha(chars(LINHAS.abc[0], '', caixa));
         h += linha('<div class="kb-key" style="visibility:hidden;flex:.5"></div>' + chars(LINHAS.abc[1], '', caixa) + '<div class="kb-key" style="visibility:hidden;flex:.5"></div>');
-        h += linha((senha ? tecla('shift', '⇧', 'esp w15' + (maiusc ? ' on' : '')) : '') +
+        h += linha((completo ? tecla('shift', '⇧', 'esp w15' + (maiusc ? ' on' : '')) : '') +
                    chars(LINHAS.abc[2], '', caixa) + tecla('bs', '⌫', 'esp w15'));
       }
-      h += linha((senha ? tecla('pg', pagina === 'sym' ? 'ABC' : '#+=', 'esp w15') : '') +
+      h += linha((completo ? tecla('pg', simb ? 'ABC' : rotPg, 'esp w15') : '') +
                  tecla('clr', 'LIMPAR', 'esp w15') +
-                 (pagina === 'sym' && senha ? tecla('bs', '⌫', 'esp w15') : '') +
+                 (modo === 'texto' ? tecla('c: ', 'espaço', 'esp w35') : '') +
+                 (simb ? tecla('bs', '⌫', 'esp w15') : '') +
                  tecla('ok', 'OK', 'ok w2'));
     }
     kb.innerHTML = h;
@@ -4993,9 +5009,10 @@ if ('serviceWorker' in navigator) {
   }
 
   function abrir(el) {
+    const mudou = el !== alvo;
     alvo = el;
     const novoModo = el.dataset.kb;
-    if (novoModo !== modo) { modo = novoModo; pagina = 'abc'; maiusc = false; }
+    if (novoModo !== modo || mudou) { modo = novoModo; pagina = 'abc'; maiusc = false; }
     document.body.classList.add('kb-aberto');
     render();
     setTimeout(() => { atualizarAltura(); try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} }, 60);
@@ -5010,28 +5027,47 @@ if ('serviceWorker' in navigator) {
   function disparar(tipo, key) {
     alvo.dispatchEvent(new KeyboardEvent(tipo, { key: key, bubbles: true, cancelable: true }));
   }
-  function aviarInput() { alvo.dispatchEvent(new Event('input', { bubbles: true })); }
+  function avisarInput() { alvo.dispatchEvent(new Event('input', { bubbles: true })); }
+
+  // Seleção atual do campo (o autocompletar de motorista/destino deixa o trecho sugerido
+  // selecionado: digitar substitui a sugestão, como no teclado normal)
+  function selecao() {
+    const n = alvo.value.length;
+    let ini = n, fim = n;
+    try {
+      if (alvo.selectionStart != null) { ini = alvo.selectionStart; fim = alvo.selectionEnd; }
+    } catch (e) {}
+    return [ini, fim];
+  }
+  function colocar(texto, ini, fim, cursor) {
+    const v = alvo.value;
+    alvo.value = v.slice(0, ini) + texto + v.slice(fim);
+    try { alvo.setSelectionRange(cursor, cursor); } catch (e) {}
+  }
 
   function digitar(ch) {
     if (!alvo) return;
     disparar('keydown', ch);
+    const [ini, fim] = selecao();
     const max = alvo.maxLength > 0 ? alvo.maxLength : 1e9;
-    if (alvo.value.length >= max) return;
-    alvo.value += ch;
-    aviarInput();
+    if (alvo.value.length - (fim - ini) + ch.length > max) return;
+    colocar(ch, ini, fim, ini + ch.length);
+    avisarInput();
     if (maiusc) { maiusc = false; render(); }
   }
   function apagar() {
     if (!alvo) return;
     disparar('keydown', 'Backspace');
-    alvo.value = alvo.value.slice(0, -1);
-    aviarInput();
+    const [ini, fim] = selecao();
+    if (fim > ini) colocar('', ini, fim, ini);
+    else if (ini > 0) colocar('', ini - 1, ini, ini - 1);
+    avisarInput();
   }
   function limpar() {
     if (!alvo) return;
     disparar('keydown', 'Backspace');
     alvo.value = '';
-    aviarInput();
+    avisarInput();
   }
   function confirmar() {
     if (!alvo) return;
@@ -5042,10 +5078,7 @@ if ('serviceWorker' in navigator) {
   }
 
   function acionar(cod) {
-    if (cod.indexOf('c:') === 0) {
-      const ch = cod.slice(2).replace('&quot;', '"');
-      digitar(ch);
-    }
+    if (cod.indexOf('c:') === 0) digitar(cod.slice(2).replace('&quot;', '"'));
     else if (cod === 'bs') apagar();
     else if (cod === 'clr') limpar();
     else if (cod === 'ok') confirmar();
@@ -5071,7 +5104,6 @@ if ('serviceWorker' in navigator) {
     }
   });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => kb.addEventListener(ev, pararRepeticao));
-  // Impede que tocar nas teclas tire o foco do campo
   kb.addEventListener('mousedown', e => e.preventDefault());
   kb.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
   kb.addEventListener('contextmenu', e => e.preventDefault());
@@ -5086,7 +5118,6 @@ if ('serviceWorker' in navigator) {
       if (!(a && a.dataset && a.dataset.kb && a.tagName === 'INPUT')) fechar();
     }, 120);
   });
-  // Segurança: fecha o teclado se o campo sumiu da tela (painel/modal fechado)
   setInterval(function () {
     if (alvo && (!document.body.contains(alvo) || alvo.getClientRects().length === 0)) fechar();
   }, 400);
