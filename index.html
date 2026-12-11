@@ -354,6 +354,27 @@ input[type="date"]::-webkit-calendar-picker-indicator{display:none}
 .empty{text-align:center;padding:52px 24px;color:#546E7A}
 .empty-icon{font-size:40px;margin-bottom:10px}
 .empty p{font-size:14px}
+
+/* ── Teclado próprio do app ── */
+#kb-app{position:fixed;left:0;right:0;bottom:0;z-index:450;display:none;background:#0A1628;border-top:2px solid #1565C0;padding:8px 6px calc(8px + env(safe-area-inset-bottom,0px));box-sizing:border-box;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+body.kb-aberto #kb-app{display:block}
+.kb-row{display:flex;gap:5px;margin-bottom:5px;justify-content:center}
+.kb-key{flex:1;min-width:0;height:50px;display:flex;align-items:center;justify-content:center;background:#1A3358;color:#fff;border-radius:9px;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:22px;cursor:pointer}
+.kb-key:active{background:#1565C0}
+.kb-key.num{height:62px;font-size:32px}
+.kb-key.dig{height:54px;font-size:26px}
+.kb-key.esp{background:#102040;font-size:16px;letter-spacing:.03em}
+.kb-key.num.esp{font-size:30px}
+.kb-key.ok{background:#2E7D32;font-size:20px}
+.kb-key.ok:active{background:#43A047}
+.kb-key.on{background:#1565C0}
+.kb-key.w15{flex:1.5}
+.kb-key.w2{flex:2}
+.kb-pad{display:flex;justify-content:center;padding:0 4.5%}
+body.kb-aberto .modal{max-height:calc(100dvh - var(--kb-h,300px) - 16px)}
+body.kb-aberto .painel-form{max-height:calc(100dvh - var(--kb-h,300px) - 16px);overflow-y:auto}
+body.kb-aberto .modal-overlay.open.teclado-aberto,body.kb-aberto .painel-overlay.open.teclado-aberto{align-items:flex-start!important;padding-top:10px}
+body.kb-aberto .acesso-restrito-box{padding-bottom:var(--kb-h,300px)}
 </style>
 </head>
 <body>
@@ -393,7 +414,7 @@ input[type="date"]::-webkit-calendar-picker-indicator{display:none}
     <div class="ar-titulo">Área restrita</div>
     <div class="ar-sub">Digite a senha para navegar pelo aplicativo (modo somente leitura, sem acesso a cadastros ou alterações) ou a senha da portaria para fazer login.</div>
     <div class="ar-input-wrap">
-      <input type="password" id="ar-senha" class="ar-input" placeholder="Senha" autocomplete="off" onkeydown="if(event.key==='Enter')confirmarSenhaLeitura()">
+      <input inputmode="none" data-kb="senha" type="password" id="ar-senha" class="ar-input" placeholder="Senha" autocomplete="off" onkeydown="if(event.key==='Enter')confirmarSenhaLeitura()">
       <button type="button" class="ar-eye" id="ar-eye-btn" onclick="toggleSenhaVisivel()" aria-label="Mostrar senha">
         <svg id="ar-eye-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a18.5 18.5 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 5c7 0 11 7 11 7a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
       </button>
@@ -427,8 +448,8 @@ input[type="date"]::-webkit-calendar-picker-indicator{display:none}
     <div style="display:flex;gap:12px;margin-bottom:6px;align-items:center">
       <div style="display:flex;gap:6px;align-items:center">
         <span style="font-size:10px;color:#546E7A;font-weight:600;white-space:nowrap;text-transform:uppercase;letter-spacing:.06em">Cavalo</span>
-        <input type="text" id="hist-cavalo" placeholder="Ex: 1D71"
-          maxlength="4" inputmode="text" autocomplete="off"
+        <input inputmode="none" data-kb="placa" type="text" id="hist-cavalo" placeholder="Ex: 1D71"
+          maxlength="4" autocomplete="off"
           onfocus="_historicoModoExato=null;this.value='';document.getElementById('hist-motorista').value='';document.getElementById('hist-carreta').value='';renderHistorico()"
           oninput="_historicoModoExato=null;this.value=this.value.toUpperCase();document.getElementById('hist-motorista').value='';document.getElementById('hist-carreta').value='';renderHistorico()"
           onkeydown="if(event.key==='Enter'){event.preventDefault();renderHistorico();this.blur()}"
@@ -436,8 +457,8 @@ input[type="date"]::-webkit-calendar-picker-indicator{display:none}
       </div>
       <div style="display:flex;gap:6px;align-items:center">
         <span style="font-size:10px;color:#546E7A;font-weight:600;white-space:nowrap;text-transform:uppercase;letter-spacing:.06em">Carreta</span>
-        <input type="text" id="hist-carreta" placeholder="Ex: ABC1234"
-          maxlength="7" inputmode="text" autocomplete="off"
+        <input inputmode="none" data-kb="placa" type="text" id="hist-carreta" placeholder="Ex: ABC1234"
+          maxlength="7" autocomplete="off"
           onfocus="_historicoModoExato=null;this.value='';document.getElementById('hist-cavalo').value='';document.getElementById('hist-motorista').value='';renderHistorico()"
           oninput="_historicoModoExato=null;this.value=this.value.toUpperCase();document.getElementById('hist-cavalo').value='';document.getElementById('hist-motorista').value='';renderHistorico()"
           onkeydown="if(event.key==='Enter'){event.preventDefault();renderHistorico();this.blur()}"
@@ -518,15 +539,15 @@ input[type="date"]::-webkit-calendar-picker-indicator{display:none}
       <button class="modal-close" onclick="fecharModal()">✕</button>
     </div>
     <div class="form-card">
-      <div class="form-row" onclick="this.querySelector('input')?.focus()" style="cursor:text"><div class="form-label">Cavalo</div><div class="form-input-wrap"><input type="text" id="e-cavalo" maxlength="4" autocomplete="off" oninput="this.value=this.value.toUpperCase()"></div></div>
-      <div class="form-row" onclick="this.querySelector('input')?.focus()" style="cursor:text"><div class="form-label">Carreta</div><div class="form-input-wrap"><input type="text" id="e-carreta" maxlength="7" autocomplete="off" oninput="limiteCarreta(this);if(carretaEhCavalo(this.value))setEditSit('vazio')"></div></div>
+      <div class="form-row" onclick="this.querySelector('input')?.focus()" style="cursor:text"><div class="form-label">Cavalo</div><div class="form-input-wrap"><input inputmode="none" data-kb="placa" type="text" id="e-cavalo" maxlength="4" autocomplete="off" oninput="this.value=this.value.toUpperCase()"></div></div>
+      <div class="form-row" onclick="this.querySelector('input')?.focus()" style="cursor:text"><div class="form-label">Carreta</div><div class="form-input-wrap"><input inputmode="none" data-kb="placa" type="text" id="e-carreta" maxlength="7" autocomplete="off" oninput="limiteCarreta(this);if(carretaEhCavalo(this.value))setEditSit('vazio')"></div></div>
       <div class="form-row" onclick="this.querySelector('input')?.focus()" style="cursor:text"><div class="form-label">Motorista</div><div class="form-input-wrap"><input type="text" id="e-motorista" autocomplete="off" onkeydown="this._ultimaTecla=event.key" oninput="autocompletarMotoristaEdicao(this)"></div></div>
       <div class="form-row" onclick="this.querySelector('input')?.focus()" style="cursor:text"><div class="form-label">Data</div><div class="form-input-wrap"><input type="date" id="e-data" onclick="this.showPicker&&this.showPicker()" style="width:100%;padding:12px 14px;border:none;outline:none;font-family:'Barlow',sans-serif;font-size:15px;color:#fff;background:transparent"><svg class="icone-calendario-inline" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#90CAF9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:12px"><rect x="3" y="5" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/></svg></div></div>
       <div class="form-row">
         <div class="form-label">Horário</div>
         <div class="hora-wrap">
-          <div class="hora-col" onclick="document.getElementById('e-entrada').focus()" style="cursor:text"><span class="hora-label">Entrada</span><input type="text" id="e-entrada" placeholder="00:00" maxlength="5" inputmode="numeric" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></div>
-          <div class="hora-col" style="position:relative"><span class="hora-label" onclick="document.getElementById('e-saida').focus()" style="cursor:text">Saída</span><input type="text" id="e-saida" placeholder="00:00" maxlength="5" inputmode="numeric" onclick="this.focus()" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><span id="e-standby-aviso" style="display:none;position:absolute;right:10px;bottom:9px;font-size:16px;pointer-events:none">🕓</span></div>
+          <div class="hora-col" onclick="document.getElementById('e-entrada').focus()" style="cursor:text"><span class="hora-label">Entrada</span><input inputmode="none" data-kb="num" type="text" id="e-entrada" placeholder="00:00" maxlength="5" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></div>
+          <div class="hora-col" style="position:relative"><span class="hora-label" onclick="document.getElementById('e-saida').focus()" style="cursor:text">Saída</span><input inputmode="none" data-kb="num" type="text" id="e-saida" placeholder="00:00" maxlength="5" onclick="this.focus()" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><span id="e-standby-aviso" style="display:none;position:absolute;right:10px;bottom:9px;font-size:16px;pointer-events:none">🕓</span></div>
         </div>
       </div>
       <div class="form-row"><div class="form-label">Situação</div><div class="sit-inline"><button class="sit-btn" id="e-sit-car" onclick="setEditSit('carregado',true)">Carregado</button><button class="sit-btn" id="e-sit-vaz" onclick="setEditSit('vazio')">Vazio</button></div></div>
@@ -545,15 +566,15 @@ input[type="date"]::-webkit-calendar-picker-indicator{display:none}
       <button class="modal-close" onclick="fecharRevisao()">✕</button>
     </div>
     <div class="form-card">
-      <div class="form-row"><div class="form-label">Cavalo</div><div class="form-input-wrap"><input type="text" id="r-cavalo" maxlength="4" autocomplete="off" oninput="this.value=this.value.toUpperCase()"></div></div>
-      <div class="form-row" style="position:relative"><div class="form-label">Carreta</div><div class="form-input-wrap"><input type="text" id="r-carreta" maxlength="7" autocomplete="off" oninput="limiteCarreta(this);_renderRevisaoSit()"></div><span id="r-carreta-pendente-aviso" style="display:none;position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:16px;pointer-events:none">🕓</span></div>
+      <div class="form-row"><div class="form-label">Cavalo</div><div class="form-input-wrap"><input inputmode="none" data-kb="placa" type="text" id="r-cavalo" maxlength="4" autocomplete="off" oninput="this.value=this.value.toUpperCase()"></div></div>
+      <div class="form-row" style="position:relative"><div class="form-label">Carreta</div><div class="form-input-wrap"><input inputmode="none" data-kb="placa" type="text" id="r-carreta" maxlength="7" autocomplete="off" oninput="limiteCarreta(this);_renderRevisaoSit()"></div><span id="r-carreta-pendente-aviso" style="display:none;position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:16px;pointer-events:none">🕓</span></div>
       <div class="form-row"><div class="form-label">Motorista</div><div class="form-input-wrap"><input type="text" id="r-motorista" autocomplete="off" onkeydown="this._ultimaTecla=event.key" oninput="autocompletarMotoristaReg(this)"></div></div>
       <div class="form-row"><div class="form-label">Data</div><div class="form-input-wrap"><input type="date" id="r-data" onclick="this.showPicker&&this.showPicker()" style="width:100%;padding:12px 14px;border:none;outline:none;font-family:'Barlow',sans-serif;font-size:15px;color:#fff;background:transparent"><svg class="icone-calendario-inline" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#90CAF9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:12px"><rect x="3" y="5" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/></svg></div></div>
       <div class="form-row">
         <div class="form-label">Horário</div>
         <div class="hora-wrap">
-          <div class="hora-col"><span class="hora-label">Entrada</span><input type="text" id="r-entrada" placeholder="00:00" maxlength="5" inputmode="numeric" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></div>
-          <div class="hora-col" style="position:relative"><span class="hora-label">Saída</span><input type="text" id="r-saida" placeholder="00:00" maxlength="5" inputmode="numeric" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><span id="r-standby-aviso" style="display:none;position:absolute;right:10px;bottom:9px;font-size:16px;pointer-events:none">🕓</span></div>
+          <div class="hora-col"><span class="hora-label">Entrada</span><input inputmode="none" data-kb="num" type="text" id="r-entrada" placeholder="00:00" maxlength="5" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></div>
+          <div class="hora-col" style="position:relative"><span class="hora-label">Saída</span><input inputmode="none" data-kb="num" type="text" id="r-saida" placeholder="00:00" maxlength="5" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><span id="r-standby-aviso" style="display:none;position:absolute;right:10px;bottom:9px;font-size:16px;pointer-events:none">🕓</span></div>
         </div>
       </div>
       <div class="form-row"><div class="form-label">Situação</div><div class="sit-inline"><button class="sit-btn" id="r-sit-car" onclick="setRevisaoSit('carregado')">Carregado</button><button class="sit-btn" id="r-sit-vaz" onclick="setRevisaoSit('vazio')">Vazio</button></div></div>
@@ -632,7 +653,7 @@ input[type="date"]::-webkit-calendar-picker-indicator{display:none}
       <div style="font-size:12px;color:#546E7A;margin-bottom:14px">Cadastro protegido por senha. Consulta livre para todos.</div>
 
       <div style="display:flex;gap:8px;margin-bottom:14px">
-        <input type="text" id="banco-cavalo-novo" placeholder="Ex: 1D71" maxlength="4" autocomplete="off"
+        <input inputmode="none" data-kb="placa" type="text" id="banco-cavalo-novo" placeholder="Ex: 1D71" maxlength="4" autocomplete="off"
           oninput="this.value=this.value.toUpperCase()"
           style="flex:1;padding:10px;border:1px solid #1565C040;border-radius:var(--radius);font-family:'Barlow Condensed',sans-serif;font-size:16px;font-weight:700;letter-spacing:.1em;background:#0D1F3C;color:#fff;outline:none;text-transform:uppercase">
         <button class="btn-salvar" style="flex:0 0 auto;padding:10px 16px" onclick="cadastrarCavaloBanco()">Cadastrar</button>
@@ -801,8 +822,8 @@ input[type="date"]::-webkit-calendar-picker-indicator{display:none}
       </div>
       <div style="font-size:12px;color:#546E7A;margin-bottom:14px">Use quando um caminhão entrar ou sair sem passar pela portaria (compra/venda de veículo, por exemplo). Protegido por senha.</div>
 
-      <div class="form-row"><div class="form-label">Cavalo</div><div class="form-input-wrap"><input type="text" id="ajp-cavalo" maxlength="4" autocomplete="off" placeholder="Ex: 1D71" oninput="this.value=this.value.toUpperCase()"></div></div>
-      <div class="form-row"><div class="form-label">Carreta</div><div class="form-input-wrap"><input type="text" id="ajp-carreta" maxlength="7" autocomplete="off" placeholder="Opcional" oninput="limiteCarreta(this)"></div></div>
+      <div class="form-row"><div class="form-label">Cavalo</div><div class="form-input-wrap"><input inputmode="none" data-kb="placa" type="text" id="ajp-cavalo" maxlength="4" autocomplete="off" placeholder="Ex: 1D71" oninput="this.value=this.value.toUpperCase()"></div></div>
+      <div class="form-row"><div class="form-label">Carreta</div><div class="form-input-wrap"><input inputmode="none" data-kb="placa" type="text" id="ajp-carreta" maxlength="7" autocomplete="off" placeholder="Opcional" oninput="limiteCarreta(this)"></div></div>
       <div class="form-row"><div class="form-label">Motorista</div><div class="form-input-wrap"><input type="text" id="ajp-motorista" autocomplete="off" placeholder="Opcional" oninput="this.value=this.value.toUpperCase()"></div></div>
 
       <div style="display:flex;gap:8px;margin:12px 0">
@@ -844,7 +865,7 @@ input[type="date"]::-webkit-calendar-picker-indicator{display:none}
   <div style="background:#0D1F3C;border-radius:var(--radius-lg);width:100%;max-width:340px;padding:24px 20px;border:1px solid #1565C040">
     <div style="font-family:'Barlow Condensed',sans-serif;font-size:18px;font-weight:800;color:#fff;margin-bottom:6px;letter-spacing:.04em" id="senha-titulo">Senha</div>
     <div style="font-size:12px;color:#546E7A;margin-bottom:16px" id="senha-subtitulo"></div>
-    <input type="password" id="senha-input" placeholder="Digite a senha" inputmode="numeric"
+    <input inputmode="none" data-kb="num" type="password" id="senha-input" placeholder="Digite a senha"
       style="width:100%;padding:12px 14px;background:#102040;border:1px solid #1565C040;border-radius:var(--radius);font-family:'Barlow',sans-serif;font-size:16px;color:#fff;outline:none;margin-bottom:14px"
       onkeydown="if(event.key==='Enter')confirmarSenha()">
     <div style="display:flex;gap:10px">
@@ -863,7 +884,7 @@ input[type="date"]::-webkit-calendar-picker-indicator{display:none}
     <div style="font-family:'Barlow Condensed',sans-serif;font-size:18px;font-weight:800;color:#fff;margin-bottom:6px;letter-spacing:.04em;text-align:center">Iniciar turno</div>
     <div style="font-size:12px;color:#546E7A;margin-bottom:16px;text-align:center">Selecione seu nome e informe a senha</div>
     <select id="login-porteiro" style="width:100%;padding:12px 14px;background:#102040;border:1px solid #1565C040;border-radius:var(--radius);font-family:'Barlow Condensed',sans-serif;font-size:15px;color:#fff;outline:none;margin-bottom:10px"></select>
-    <input type="password" id="login-senha" placeholder="Senha" inputmode="numeric"
+    <input inputmode="none" data-kb="num" type="password" id="login-senha" placeholder="Senha"
       style="width:100%;padding:12px 14px;background:#102040;border:1px solid #1565C040;border-radius:var(--radius);font-family:'Barlow',sans-serif;font-size:16px;color:#fff;outline:none;margin-bottom:14px"
       onkeydown="if(event.key==='Enter')confirmarLoginTurno()">
     <div style="display:flex;gap:10px;margin-bottom:10px">
@@ -915,7 +936,7 @@ input[type="date"]::-webkit-calendar-picker-indicator{display:none}
       <input type="text" id="novo-porteiro-nome" placeholder="Nome" autocomplete="off"
         oninput="this.value=this.value.toUpperCase()"
         style="width:100%;padding:11px 14px;background:#102040;border:1px solid #1565C040;border-radius:var(--radius);font-family:'Barlow',sans-serif;font-size:14px;color:#fff;outline:none;margin-bottom:8px">
-      <input type="password" id="novo-porteiro-senha" placeholder="Senha numérica" inputmode="numeric"
+      <input inputmode="none" data-kb="num" type="password" id="novo-porteiro-senha" placeholder="Senha numérica"
         style="width:100%;padding:11px 14px;background:#102040;border:1px solid #1565C040;border-radius:var(--radius);font-family:'Barlow',sans-serif;font-size:14px;color:#fff;outline:none;margin-bottom:10px">
       <button onclick="adicionarPorteiro()" style="width:100%;padding:11px;background:#1565C0;color:#fff;border:none;border-radius:var(--radius);font-family:'Barlow Condensed',sans-serif;font-size:14px;font-weight:700;cursor:pointer;text-transform:uppercase">Adicionar</button>
     </div>
@@ -2098,7 +2119,7 @@ function renderStep() {
     const hintPendente = (s.key==='destino') ? '<div style="font-size:11px;color:#546E7A;text-align:center;margin-top:10px">Deixe em branco e toque em Próximo para marcar como pendente 🕓</div>'
                         : (s.key==='carreta') ? '<div style="font-size:11px;color:#546E7A;text-align:center;margin-top:10px">Deixe em branco para escolher o tipo (ou definir depois 🕓)</div>'
                         : '';
-    cont.innerHTML = hint+'<input type="text" id="painel-inp" class="painel-input" placeholder="'+s.ph+'" maxlength="'+s.maxlen+'" inputmode="'+s.mode+'" value="'+val+'" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="'+inputStyle+'">'+hintPendente;
+    cont.innerHTML = hint+'<input type="text" id="painel-inp" class="painel-input" placeholder="'+s.ph+'" maxlength="'+s.maxlen+'" inputmode="'+((['cavalo','carreta'].includes(s.key)||s.tipo==='hora'||s.mode==='numeric')?'none':s.mode)+'"'+(['cavalo','carreta'].includes(s.key)?' data-kb="placa"':((s.tipo==='hora'||s.mode==='numeric')?' data-kb="num"':''))+' value="'+val+'" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="'+inputStyle+'">'+hintPendente;
     setTimeout(()=>{
       const inp = document.getElementById('painel-inp');
       if (!inp) return;
@@ -2186,7 +2207,7 @@ function editarHora(tipo) {
   const wrap = document.getElementById('hora-edit-wrap');
   if (!wrap) return;
   wrap.style.display = 'block';
-  wrap.innerHTML = '<input type="text" id="hora-edit-inp" maxlength="5" inputmode="numeric" value="" placeholder="00:00" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">';
+  wrap.innerHTML = '<input type="text" id="hora-edit-inp" maxlength="5" inputmode="none" data-kb="num" value="" placeholder="00:00" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">';
   const inp = document.getElementById('hora-edit-inp');
   maskHora(inp);
 
@@ -3589,11 +3610,9 @@ function pedirSenha(titulo, subtitulo, callback, alfanumerico) {
   document.getElementById('senha-subtitulo').textContent = subtitulo;
   const campo = document.getElementById('senha-input');
   campo.value = '';
-  if (alfanumerico) {
-    campo.removeAttribute('inputmode');
-  } else {
-    campo.setAttribute('inputmode', 'numeric');
-  }
+  // Teclado próprio do app: numérico para senha de portaria, completo para senha mestra
+  campo.setAttribute('inputmode', 'none');
+  campo.setAttribute('data-kb', alfanumerico ? 'senha' : 'num');
   _senhaCallback = callback;
   document.getElementById('senha-overlay').classList.add('open');
   setTimeout(() => campo.focus(), 100);
@@ -4908,6 +4927,171 @@ if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   });
 }
+</script>
+
+<script>
+// ── Teclado próprio do app (números grandes) ──
+// Campos marcados com data-kb="num" (hora/senha numérica), "placa" (cavalo/carreta)
+// ou "senha" (senha completa) usam este teclado e não o do celular.
+// Campos de texto livre (motorista, destino, nome, motivo) seguem com o teclado normal.
+(function () {
+  const kb = document.createElement('div');
+  kb.id = 'kb-app';
+  document.body.appendChild(kb);
+
+  let alvo = null, modo = null, maiusc = false, pagina = 'abc', repetir = null, atraso = null;
+
+  const LINHAS = {
+    abc: ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'],
+    sym: ['!@#$%^&*()', '-_+=/\\|:;"', "'~`,.?[]{}"]
+  };
+
+  function tecla(cod, rot, cls) {
+    return '<div class="kb-key ' + (cls || '') + '" data-k="' + cod + '">' + rot + '</div>';
+  }
+  function linha(h, extra) { return '<div class="kb-row' + (extra ? ' ' + extra : '') + '">' + h + '</div>'; }
+  function chars(str, cls, caixa) {
+    return [...str].map(c => {
+      const v = caixa === 'baixa' ? c.toLowerCase() : c;
+      const cod = 'c:' + (v === '"' ? '&quot;' : v);
+      return tecla(cod, v === '&' ? '&amp;' : v === '<' ? '&lt;' : v === '>' ? '&gt;' : v, cls);
+    }).join('');
+  }
+
+  function render() {
+    let h = '';
+    if (modo === 'num') {
+      h += linha(chars('123', 'num'));
+      h += linha(chars('456', 'num'));
+      h += linha(chars('789', 'num'));
+      h += linha(tecla('bs', '⌫', 'num esp') + chars('0', 'num') + tecla('ok', 'OK', 'num ok'));
+    } else {
+      const senha = modo === 'senha';
+      const caixa = (senha && !maiusc) ? 'baixa' : 'alta';
+      h += linha(chars('1234567890', 'dig'));
+      if (pagina === 'sym' && senha) {
+        h += linha(chars(LINHAS.sym[0]));
+        h += linha(chars(LINHAS.sym[1]));
+        h += linha(chars(LINHAS.sym[2]));
+      } else {
+        h += linha(chars(LINHAS.abc[0], '', caixa));
+        h += linha('<div class="kb-key" style="visibility:hidden;flex:.5"></div>' + chars(LINHAS.abc[1], '', caixa) + '<div class="kb-key" style="visibility:hidden;flex:.5"></div>');
+        h += linha((senha ? tecla('shift', '⇧', 'esp w15' + (maiusc ? ' on' : '')) : '') +
+                   chars(LINHAS.abc[2], '', caixa) + tecla('bs', '⌫', 'esp w15'));
+      }
+      h += linha((senha ? tecla('pg', pagina === 'sym' ? 'ABC' : '#+=', 'esp w15') : '') +
+                 tecla('clr', 'LIMPAR', 'esp w15') +
+                 (pagina === 'sym' && senha ? tecla('bs', '⌫', 'esp w15') : '') +
+                 tecla('ok', 'OK', 'ok w2'));
+    }
+    kb.innerHTML = h;
+    atualizarAltura();
+  }
+
+  function atualizarAltura() {
+    document.documentElement.style.setProperty('--kb-h', kb.offsetHeight + 'px');
+  }
+
+  function abrir(el) {
+    alvo = el;
+    const novoModo = el.dataset.kb;
+    if (novoModo !== modo) { modo = novoModo; pagina = 'abc'; maiusc = false; }
+    document.body.classList.add('kb-aberto');
+    render();
+    setTimeout(() => { atualizarAltura(); try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} }, 60);
+  }
+
+  function fechar() {
+    alvo = null;
+    pararRepeticao();
+    document.body.classList.remove('kb-aberto');
+  }
+
+  function disparar(tipo, key) {
+    alvo.dispatchEvent(new KeyboardEvent(tipo, { key: key, bubbles: true, cancelable: true }));
+  }
+  function aviarInput() { alvo.dispatchEvent(new Event('input', { bubbles: true })); }
+
+  function digitar(ch) {
+    if (!alvo) return;
+    disparar('keydown', ch);
+    const max = alvo.maxLength > 0 ? alvo.maxLength : 1e9;
+    if (alvo.value.length >= max) return;
+    alvo.value += ch;
+    aviarInput();
+    if (maiusc) { maiusc = false; render(); }
+  }
+  function apagar() {
+    if (!alvo) return;
+    disparar('keydown', 'Backspace');
+    alvo.value = alvo.value.slice(0, -1);
+    aviarInput();
+  }
+  function limpar() {
+    if (!alvo) return;
+    disparar('keydown', 'Backspace');
+    alvo.value = '';
+    aviarInput();
+  }
+  function confirmar() {
+    if (!alvo) return;
+    const el = alvo;
+    disparar('keydown', 'Enter');
+    if (document.activeElement === el) el.blur();
+    fechar();
+  }
+
+  function acionar(cod) {
+    if (cod.indexOf('c:') === 0) {
+      const ch = cod.slice(2).replace('&quot;', '"');
+      digitar(ch);
+    }
+    else if (cod === 'bs') apagar();
+    else if (cod === 'clr') limpar();
+    else if (cod === 'ok') confirmar();
+    else if (cod === 'shift') { maiusc = !maiusc; render(); }
+    else if (cod === 'pg') { pagina = pagina === 'sym' ? 'abc' : 'sym'; render(); }
+    if (alvo && document.activeElement !== alvo) { try { alvo.focus({ preventScroll: true }); } catch (e) {} }
+  }
+
+  function pararRepeticao() {
+    if (atraso) { clearTimeout(atraso); atraso = null; }
+    if (repetir) { clearInterval(repetir); repetir = null; }
+  }
+
+  kb.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    const k = e.target.closest('[data-k]');
+    if (!k) return;
+    const cod = k.dataset.k;
+    acionar(cod);
+    if (cod === 'bs') {
+      pararRepeticao();
+      atraso = setTimeout(() => { repetir = setInterval(() => acionar('bs'), 70); }, 450);
+    }
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => kb.addEventListener(ev, pararRepeticao));
+  // Impede que tocar nas teclas tire o foco do campo
+  kb.addEventListener('mousedown', e => e.preventDefault());
+  kb.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+  kb.addEventListener('contextmenu', e => e.preventDefault());
+
+  document.addEventListener('focusin', function (e) {
+    const el = e.target;
+    if (el && el.dataset && el.dataset.kb && el.tagName === 'INPUT') abrir(el);
+  });
+  document.addEventListener('focusout', function () {
+    setTimeout(function () {
+      const a = document.activeElement;
+      if (!(a && a.dataset && a.dataset.kb && a.tagName === 'INPUT')) fechar();
+    }, 120);
+  });
+  // Segurança: fecha o teclado se o campo sumiu da tela (painel/modal fechado)
+  setInterval(function () {
+    if (alvo && (!document.body.contains(alvo) || alvo.getClientRects().length === 0)) fechar();
+  }, 400);
+  window.addEventListener('resize', atualizarAltura);
+})();
 </script>
 </body>
 </html>
