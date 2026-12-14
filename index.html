@@ -267,7 +267,7 @@ body{font-family:'Barlow',sans-serif;background:#0A1628;color:var(--text);min-he
 
 
 /* TOAST */
-.toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%) translateY(12px);background:#0D1F3C;color:#fff;border:1px solid #1565C0;padding:10px 20px;border-radius:24px;font-size:13px;font-weight:600;opacity:0;transition:all .22s;pointer-events:none;z-index:600;white-space:nowrap}
+.toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%) translateY(12px);background:#0D1F3C;color:#fff;border:1px solid #1565C0;padding:10px 20px;border-radius:24px;font-size:13px;font-weight:600;opacity:0;transition:all .22s;pointer-events:none;z-index:700;white-space:nowrap}
 .acesso-restrito-box{position:absolute;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(10,22,40,.88);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);border-radius:0;padding:28px 24px;text-align:center}
 .ar-icon{font-size:38px;margin-bottom:8px}
 .ar-titulo{font-size:20px;font-weight:800;color:#fff;margin-bottom:6px;font-family:'Barlow Condensed',sans-serif}
@@ -4959,6 +4959,11 @@ if ('serviceWorker' in navigator) {
     }).join('');
   }
 
+  // A câmera só é oferecida no registro de entrada/saída (passo a passo e conferência)
+  function camPermitida() {
+    return !!alvo && (alvo.id === 'painel-inp' || alvo.id === 'r-cavalo' || alvo.id === 'r-carreta');
+  }
+
   function caixaBase() {
     if (modo === 'senha') return 'baixa';
     if (modo === 'texto') return (alvo && alvo.dataset.caixa === 'baixa') ? 'baixa' : 'alta';
@@ -4995,6 +5000,7 @@ if ('serviceWorker' in navigator) {
                    chars(LINHAS.abc[2], '', caixa) + tecla('bs', '⌫', 'esp w15'));
       }
       h += linha((completo ? tecla('pg', simb ? 'ABC' : rotPg, 'esp w15') : '') +
+                 (modo === 'placa' && camPermitida() ? tecla('cam', '📷 FOTO', 'esp w2') : '') +
                  tecla('clr', 'LIMPAR', 'esp w15') +
                  (modo === 'texto' ? tecla('c: ', 'espaço', 'esp w35') : '') +
                  (simb ? tecla('bs', '⌫', 'esp w15') : '') +
@@ -5097,6 +5103,7 @@ if ('serviceWorker' in navigator) {
     const k = e.target.closest('[data-k]');
     if (!k) return;
     const cod = k.dataset.k;
+    if (cod === 'cam') return; // a câmera abre no pointerup (gesto exigido pelo navegador)
     acionar(cod);
     if (cod === 'bs') {
       pararRepeticao();
@@ -5104,6 +5111,10 @@ if ('serviceWorker' in navigator) {
     }
   });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => kb.addEventListener(ev, pararRepeticao));
+  kb.addEventListener('pointerup', function (e) {
+    const k = e.target.closest('[data-k="cam"]');
+    if (k && alvo && window.abrirCameraPlaca) { const el = alvo; window.abrirCameraPlaca(el); }
+  });
   kb.addEventListener('mousedown', e => e.preventDefault());
   kb.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
   kb.addEventListener('contextmenu', e => e.preventDefault());
@@ -5122,6 +5133,343 @@ if ('serviceWorker' in navigator) {
     if (alvo && (!document.body.contains(alvo) || alvo.getClientRects().length === 0)) fechar();
   }, 400);
   window.addEventListener('resize', atualizarAltura);
+})();
+</script>
+<script>
+// ── Leitura de placa pela câmera ──
+// Abre a câmera (horizontal, com zoom e luz), lê a placa, preenche o campo como se
+// tivesse sido digitado (só os 4 últimos caracteres, sem as 3 letras iniciais)
+// e descarta a imagem na hora. Nada é gravado.
+(function () {
+  const URL_TESSERACT = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+  const ZOOM_PADRAO = 2;
+  const ZOOM_MAX_DIGITAL = 4;
+  const PASSO = 0.5;
+
+  let overlay, video, guia, elZoom, btnLuz, elStatus, elGiro, btnFoto;
+  let stream = null, track = null, caps = null;
+  let zoom = ZOOM_PADRAO, zoomHw = false, zMin = 1, zMax = ZOOM_MAX_DIGITAL, zd = 1;
+  let luz = false, alvoCam = null, lendo = false, aberta = false;
+  let worker = null, workerPromessa = null, idle = null;
+  let guiaW = 0, guiaH = 0;
+
+  function aviso(t) { if (typeof toast === 'function') toast(t); }
+
+  function criar() {
+    if (overlay) return;
+    overlay = document.createElement('div');
+    overlay.id = 'cam-overlay';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:600;background:#000;display:none;touch-action:none;-webkit-user-select:none;user-select:none';
+    const btn = 'position:absolute;border:none;color:#fff;background:rgba(10,22,40,.78);border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:Roboto,Arial,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent';
+    overlay.innerHTML =
+      '<video id="cam-video" playsinline muted autoplay style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:center center;background:#000"></video>' +
+      '<div id="cam-guia" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:3px solid #4FC3F7;border-radius:10px;box-shadow:0 0 0 9999px rgba(0,0,0,.45);pointer-events:none"></div>' +
+      '<div style="position:absolute;top:10px;left:0;right:0;text-align:center;color:#fff;font:400 17px Roboto,Arial,sans-serif;text-shadow:0 1px 4px #000;pointer-events:none;padding:0 70px">Enquadre a placa no retângulo</div>' +
+      '<div id="cam-status" style="position:absolute;left:0;right:0;bottom:12px;text-align:center;color:#fff;font:400 17px Roboto,Arial,sans-serif;text-shadow:0 1px 4px #000;pointer-events:none;padding:0 90px"></div>' +
+      '<div id="cam-giro" style="display:none;position:absolute;left:12px;right:12px;top:48px;text-align:center;background:#F9A825;color:#000;font:500 16px Roboto,Arial,sans-serif;padding:8px;border-radius:8px;pointer-events:none">Gire o celular para a horizontal</div>' +
+      '<button id="cam-fechar" style="' + btn + ';top:10px;left:10px;width:52px;height:52px;font-size:26px">✕</button>' +
+      '<button id="cam-luz" style="' + btn + ';top:10px;right:10px;width:52px;height:52px;font-size:26px;display:none">💡</button>' +
+      '<div style="position:absolute;left:14px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:8px">' +
+        '<button id="cam-mais" style="' + btn + ';position:static;width:60px;height:60px;font-size:36px">+</button>' +
+        '<div id="cam-zoom" style="color:#fff;font:500 18px Roboto,Arial,sans-serif;text-shadow:0 1px 4px #000;min-width:56px;text-align:center"></div>' +
+        '<button id="cam-menos" style="' + btn + ';position:static;width:60px;height:60px;font-size:40px">−</button>' +
+      '</div>' +
+      '<button id="cam-foto" aria-label="Fotografar" style="' + btn + ';right:18px;top:50%;transform:translateY(-50%);width:84px;height:84px;background:#fff;border:6px solid #4FC3F7"></button>';
+    document.body.appendChild(overlay);
+    video = overlay.querySelector('#cam-video');
+    guia = overlay.querySelector('#cam-guia');
+    elZoom = overlay.querySelector('#cam-zoom');
+    btnLuz = overlay.querySelector('#cam-luz');
+    elStatus = overlay.querySelector('#cam-status');
+    elGiro = overlay.querySelector('#cam-giro');
+    btnFoto = overlay.querySelector('#cam-foto');
+    overlay.querySelector('#cam-fechar').addEventListener('click', fechar);
+    overlay.querySelector('#cam-mais').addEventListener('click', () => mudarZoom(+PASSO));
+    overlay.querySelector('#cam-menos').addEventListener('click', () => mudarZoom(-PASSO));
+    btnLuz.addEventListener('click', () => ligarLuz(!luz));
+    btnFoto.addEventListener('click', fotografar);
+    window.addEventListener('resize', ajustarGuia);
+    document.addEventListener('fullscreenchange', () => { if (aberta && !document.fullscreenElement) fechar(true); });
+  }
+
+  function ajustarGuia() {
+    if (!overlay || !aberta) return;
+    const W = overlay.clientWidth, H = overlay.clientHeight;
+    guiaW = Math.round(W * (W > H ? 0.5 : 0.8));
+    guiaH = Math.round(guiaW / 3.2);
+    guia.style.width = guiaW + 'px';
+    guia.style.height = guiaH + 'px';
+    elGiro.style.display = H > W ? 'block' : 'none';
+  }
+
+  function status(t, ms) {
+    elStatus.textContent = t || '';
+    if (ms) setTimeout(() => { if (elStatus.textContent === t) elStatus.textContent = ''; }, ms);
+  }
+
+  // ── zoom ──
+  function aplicarZoom() {
+    zoom = Math.min(zMax, Math.max(zMin, zoom));
+    if (zoomHw && track) {
+      zd = 1;
+      track.applyConstraints({ advanced: [{ zoom: zoom }] }).catch(() => {});
+    } else {
+      zd = zoom;
+    }
+    video.style.transform = zd > 1 ? 'scale(' + zd + ')' : 'none';
+    elZoom.textContent = zoom.toFixed(1).replace('.', ',') + '×';
+    try { localStorage.setItem('cam_zoom', String(zoom)); } catch (e) {}
+  }
+  function mudarZoom(d) { zoom = Math.round((zoom + d) * 10) / 10; aplicarZoom(); }
+
+  // ── luz (lanterna) ──
+  function ligarLuz(on) {
+    if (!track || !caps || !caps.torch) return;
+    track.applyConstraints({ advanced: [{ torch: !!on }] }).then(() => {
+      luz = !!on; btnLuz.style.opacity = luz ? '1' : '.5';
+    }).catch(() => {});
+  }
+
+  // ── abrir / fechar ──
+  async function abrir(el) {
+    if (aberta) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      aviso('Câmera indisponível neste navegador'); return;
+    }
+    criar();
+    aberta = true; alvoCam = el; lendo = false;
+    if (idle) { clearTimeout(idle); idle = null; }
+    overlay.style.display = 'block';
+    ajustarGuia();
+    status('Abrindo a câmera…');
+    // Tela cheia + horizontal (precisa ser pedido dentro do toque do usuário)
+    const fs = overlay.requestFullscreen ? overlay.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}) : Promise.resolve();
+    const gm = navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      audio: false
+    });
+    fs.then(() => {
+      try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) {}
+      setTimeout(ajustarGuia, 300);
+    });
+    try {
+      stream = await gm;
+    } catch (e) {
+      aviso(e && e.name === 'NotAllowedError' ? 'Permita o uso da câmera para ler a placa' : 'Não foi possível abrir a câmera');
+      fechar(); return;
+    }
+    if (!aberta) { stream.getTracks().forEach(t => t.stop()); stream = null; return; }
+    video.srcObject = stream;
+    try { await video.play(); } catch (e) {}
+    track = stream.getVideoTracks()[0];
+    caps = (track.getCapabilities && track.getCapabilities()) || {};
+    // zoom: hardware quando o aparelho permite; senão, digital (recorte do centro)
+    zoom = parseFloat(localStorage.getItem('cam_zoom'));
+    if (!isFinite(zoom) || zoom < 1) zoom = ZOOM_PADRAO;
+    if (caps.zoom && caps.zoom.max > caps.zoom.min) {
+      zoomHw = true; zMin = caps.zoom.min; zMax = caps.zoom.max;
+    } else { zoomHw = false; zMin = 1; zMax = ZOOM_MAX_DIGITAL; }
+    aplicarZoom();
+    // luz ligada automaticamente (se o aparelho tiver lanterna)
+    if (caps.torch) {
+      btnLuz.style.display = 'flex';
+      ligarLuz(true);
+      setTimeout(() => { if (aberta && !luz) ligarLuz(true); }, 700);
+    } else { btnLuz.style.display = 'none'; }
+    status('Pronta para fotografar');
+    setTimeout(() => status(''), 1800);
+    ajustarGuia();
+    // já deixa o leitor de texto carregando para a leitura ser rápida
+    garantirLeitor().catch(() => {});
+  }
+
+  function fechar(jaSaiuDaTelaCheia) {
+    aberta = false; lendo = false;
+    try { if (track && luz) track.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {}); } catch (e) {}
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    track = null; caps = null; luz = false;
+    if (video) { video.srcObject = null; video.style.transform = 'none'; }
+    if (overlay) overlay.style.display = 'none';
+    try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
+    if (!jaSaiuDaTelaCheia && document.fullscreenElement) { try { document.exitFullscreen().catch(() => {}); } catch (e) {} }
+    // libera o leitor depois de um tempo sem uso
+    if (worker && !idle) idle = setTimeout(() => { try { worker.terminate(); } catch (e) {} worker = null; workerPromessa = null; idle = null; }, 90000);
+    alvoCam = null;
+  }
+
+  // ── leitor de texto (Tesseract.js, carregado só quando precisa) ──
+  function carregarScript(url) {
+    return new Promise((ok, erro) => {
+      if (window.Tesseract) return ok();
+      const sc = document.createElement('script');
+      sc.src = url; sc.onload = () => ok(); sc.onerror = () => erro(new Error('script'));
+      document.head.appendChild(sc);
+    });
+  }
+  function garantirLeitor() {
+    if (worker) return Promise.resolve(worker);
+    if (workerPromessa) return workerPromessa;
+    workerPromessa = (async () => {
+      await carregarScript(URL_TESSERACT);
+      const w = await window.Tesseract.createWorker('eng');
+      await w.setParameters({
+        tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
+        tessedit_pageseg_mode: '7'
+      });
+      worker = w;
+      return w;
+    })().catch(e => { workerPromessa = null; throw e; });
+    return workerPromessa;
+  }
+
+  // ── interpretação do texto lido ──
+  const LETRA_POR_DIGITO = { '0': 'O', '1': 'I', '2': 'Z', '4': 'A', '5': 'S', '6': 'G', '7': 'T', '8': 'B' };
+  const DIGITO_POR_LETRA = { O: '0', Q: '0', D: '0', I: '1', L: '1', Z: '2', A: '4', S: '5', G: '6', T: '7', B: '8' };
+
+  // Procura "3 letras + 4 caracteres" (ABC1234 ou ABC1D23) e devolve só os 4 últimos.
+  function extrairPlaca(texto) {
+    const t = (texto || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const achados = [];
+    for (let i = 0; i + 7 <= t.length; i++) {
+      const w = t.slice(i, i + 7);
+      let custo = 0, r = '';
+      for (let p = 0; p < 7 && custo < 99; p++) {
+        const ch = w[p];
+        if (p < 3) {
+          if (/[A-Z]/.test(ch)) r += ch;
+          else if (LETRA_POR_DIGITO[ch]) { r += LETRA_POR_DIGITO[ch]; custo++; }
+          else custo = 99;
+        } else if (p === 4) {
+          r += ch;
+        } else {
+          if (/[0-9]/.test(ch)) r += ch;
+          else if (DIGITO_POR_LETRA[ch]) { r += DIGITO_POR_LETRA[ch]; custo++; }
+          else custo = 99;
+        }
+      }
+      if (custo <= 2) achados.push({ ultimos: r.slice(3), custo: custo });
+    }
+    // sem as 3 letras legíveis: aceita só os 4 caracteres finais, com menos confiança
+    if (!achados.length) {
+      for (let i = 0; i + 4 <= t.length; i++) {
+        const w = t.slice(i, i + 4);
+        const a = /[0-9]/.test(w[0]) ? w[0] : DIGITO_POR_LETRA[w[0]];
+        const c = /[0-9]/.test(w[2]) ? w[2] : DIGITO_POR_LETRA[w[2]];
+        const d = /[0-9]/.test(w[3]) ? w[3] : DIGITO_POR_LETRA[w[3]];
+        if (a && c && d) achados.push({ ultimos: a + w[1] + c + d, custo: 3 });
+      }
+    }
+    return achados.sort((x, y) => x.custo - y.custo);
+  }
+  window._camExtrairPlaca = extrairPlaca; // usado nos testes
+
+  function distancia1(a, b) {
+    if (a.length !== b.length) return false;
+    let d = 0;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i] && ++d > 1) return false;
+    return true;
+  }
+
+  function campoUsaCadastro(el) {
+    if (!el) return false;
+    if (el.id === 'painel-inp') {
+      try { return stepsConfig[stepAtual - 1].key === 'cavalo'; } catch (e) { return false; }
+    }
+    return /cavalo/.test(el.id) && el.id !== 'banco-cavalo-novo';
+  }
+
+  // Escolhe o melhor resultado; no campo de cavalo, o cadastro de placas ajuda a corrigir
+  function escolher(candidatos, el) {
+    if (!candidatos.length) return null;
+    if (campoUsaCadastro(el) && typeof cavalosCadastrados !== 'undefined' && cavalosCadastrados.length) {
+      const reg = cavalosCadastrados.map(c => c.cavalo);
+      for (const c of candidatos) if (reg.includes(c.ultimos)) return c.ultimos;
+      for (const c of candidatos) {
+        const prox = reg.filter(r => distancia1(r, c.ultimos));
+        if (prox.length === 1) return prox[0];
+      }
+    }
+    return candidatos[0].ultimos;
+  }
+
+  // ── foto → imagem tratada (a foto nunca é guardada) ──
+  function prepararImagens() {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    if (!vw || !vh) return null;
+    const esc = Math.min(video.clientWidth / vw, video.clientHeight / vh) * zd; // px de tela por px de vídeo
+    const gw = Math.min(vw, guiaW / esc), gh = Math.min(vh, guiaH / esc);
+    const sx = (vw - gw) / 2, sy = (vh - gh) / 2;
+    const larg = Math.round(Math.min(1400, Math.max(700, gw * 2)));
+    const c = document.createElement('canvas');
+    c.width = larg; c.height = Math.round(gh * larg / gw);
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(video, sx, sy, gw, gh, 0, 0, c.width, c.height);
+    const img = ctx.getImageData(0, 0, c.width, c.height);
+    const d = img.data, n = c.width * c.height;
+    const cinza = new Uint8ClampedArray(n), hist = new Array(256).fill(0);
+    for (let i = 0; i < n; i++) {
+      const g = (d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114) | 0;
+      cinza[i] = g; hist[g]++;
+    }
+    let acc = 0, lo = 0, hi = 255;
+    for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= n * 0.02) { lo = v; break; } }
+    acc = 0;
+    for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= n * 0.02) { hi = v; break; } }
+    const faixa = Math.max(1, hi - lo);
+    const saidas = [];
+    for (const inverter of [false, true]) {
+      const o = ctx.createImageData(c.width, c.height);
+      for (let i = 0; i < n; i++) {
+        let v = ((cinza[i] - lo) * 255 / faixa);
+        v = v < 0 ? 0 : v > 255 ? 255 : v;
+        if (inverter) v = 255 - v;
+        o.data[i * 4] = o.data[i * 4 + 1] = o.data[i * 4 + 2] = v; o.data[i * 4 + 3] = 255;
+      }
+      const cv = document.createElement('canvas');
+      cv.width = c.width; cv.height = c.height;
+      cv.getContext('2d').putImageData(o, 0, 0);
+      saidas.push(cv);
+    }
+    return saidas; // [normal, invertida] — só em memória
+  }
+
+  async function fotografar() {
+    if (lendo || !aberta) return;
+    lendo = true; btnFoto.style.opacity = '.5';
+    status('Lendo a placa…');
+    let imagens = null;
+    try {
+      imagens = prepararImagens();
+      if (!imagens) { status('A câmera ainda não está pronta', 2000); return; }
+      let w;
+      try { w = await garantirLeitor(); }
+      catch (e) { status('Leitor indisponível — confira a internet (só na 1ª vez)', 4000); return; }
+      const achados = [];
+      for (const cv of imagens) {
+        const r = await w.recognize(cv);
+        achados.push(...extrairPlaca(r.data.text));
+      }
+      achados.sort((x, y) => x.custo - y.custo);
+      const alvoFinal = alvoCam;
+      const placa = escolher(achados, alvoFinal);
+      if (!placa) { status('Não consegui ler. Ajuste o zoom ou a luz e tente de novo', 3500); return; }
+      fechar();
+      if (alvoFinal && document.body.contains(alvoFinal)) {
+        alvoFinal.value = placa;
+        alvoFinal.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      aviso('Placa lida: ' + placa + ' — confira');
+    } catch (e) {
+      status('Erro na leitura. Tente de novo', 3000);
+    } finally {
+      // descarta as imagens da memória
+      if (imagens) imagens.forEach(cv => { cv.width = 0; cv.height = 0; });
+      imagens = null; lendo = false;
+      if (btnFoto) btnFoto.style.opacity = '1';
+    }
+  }
+
+  window.abrirCameraPlaca = abrir;
 })();
 </script>
 </body>
