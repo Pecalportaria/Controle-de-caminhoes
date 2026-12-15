@@ -226,6 +226,10 @@ body{font-family:'Barlow',sans-serif;background:#0A1628;color:var(--text);min-he
   transition:all .12s;
 }
 .btn-anterior:active{background:#64B5F6}
+.btn-cam{align-items:center;justify-content:center;padding:6px 22px;background:#102040;color:#fff;border:1px solid #1565C0;border-radius:10px;font-size:24px;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.btn-cam:active{background:#1565C0}
+.painel-nav.com-cam .btn-anterior,.painel-nav.com-cam .btn-proximo{padding-left:12px;padding-right:12px;white-space:nowrap}
+.painel-nav.com-cam .btn-cam{padding:6px 16px}
 .btn-anterior.hidden{visibility:hidden}
 
 /* BOTÕES DE HORA */
@@ -514,6 +518,7 @@ body.kb-aberto .acesso-restrito-box{padding-bottom:var(--kb-h,340px)}
 
     <div class="painel-nav">
       <button class="btn-anterior" id="btn-anterior" onclick="voltarStep()">← Anterior</button>
+      <button type="button" class="btn-cam" id="btn-cam-painel" aria-label="Fotografar a placa" onclick="abrirCameraDoPainel()" style="display:none">📷</button>
       <button class="btn-proximo" id="btn-proximo" onclick="avancarStep()">Próximo →</button>
     </div>
   </div>
@@ -2054,6 +2059,11 @@ function fecharPainel() {
   window._sugestoes = {};
 }
 
+function abrirCameraDoPainel() {
+  const inp = document.getElementById('painel-inp');
+  if (inp && window.abrirCameraPlaca) window.abrirCameraPlaca(inp);
+}
+
 function renderStep() {
   const s = stepsConfig[stepAtual-1];
   document.getElementById('painel-campo').textContent = s.campo;
@@ -2065,6 +2075,13 @@ function renderStep() {
   // Botão anterior: ocultar no primeiro step
   const btnAnt = document.getElementById('btn-anterior');
   if (btnAnt) btnAnt.className = 'btn-anterior'+(stepAtual===1?' hidden':'');
+  // Câmera para ler a placa: só nos passos da placa do cavalo e da carreta
+  const btnCam = document.getElementById('btn-cam-painel');
+  const comCam = (s.key === 'cavalo' || s.key === 'carreta');
+  if (btnCam) {
+    btnCam.style.display = comCam ? 'flex' : 'none';
+    btnCam.parentElement.classList.toggle('com-cam', comCam);
+  }
 
   // Conteúdo
   const cont = document.getElementById('painel-conteudo');
@@ -4959,9 +4976,10 @@ if ('serviceWorker' in navigator) {
     }).join('');
   }
 
-  // A câmera só é oferecida no registro de entrada/saída (passo a passo e conferência)
+  // A tecla da câmera não aparece mais no teclado: a câmera fica só no passo a passo
+  // do registro, no botão 📷 entre Anterior e Próximo
   function camPermitida() {
-    return !!alvo && (alvo.id === 'painel-inp' || alvo.id === 'r-cavalo' || alvo.id === 'r-carreta');
+    return false; // a câmera fica só no passo a passo do registro (botão entre Anterior e Próximo)
   }
 
   function caixaBase() {
