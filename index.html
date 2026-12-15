@@ -5152,7 +5152,7 @@ if ('serviceWorker' in navigator) {
   let luz = false, alvoCam = null, lendo = false, aberta = false;
   let worker = null, workerPromessa = null, idle = null;
   let guiaW = 0, guiaH = 0;
-  let conteudo = null, girarCss = false;
+  let conteudo = null, vwrap = null, girarCss = false, extraRot = 0;
 
   function aviso(t) { if (typeof toast === 'function') toast(t); }
 
@@ -5163,12 +5163,13 @@ if ('serviceWorker' in navigator) {
     overlay.style.cssText = 'position:fixed;inset:0;z-index:600;background:#000;display:none;touch-action:none;-webkit-user-select:none;user-select:none';
     const btn = 'position:absolute;border:none;color:#fff;background:rgba(10,22,40,.78);border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:Roboto,Arial,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent';
     overlay.innerHTML = '<div id="cam-conteudo" style="position:absolute;inset:0">' +
-      '<video id="cam-video" playsinline muted autoplay style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:center center;background:#000"></video>' +
+      '<div id="cam-vwrap" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)"><video id="cam-video" playsinline muted autoplay style="width:100%;height:100%;object-fit:contain;transform-origin:center center;background:#000;display:block"></video></div>' +
       '<div id="cam-guia" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:3px solid #4FC3F7;border-radius:10px;box-shadow:0 0 0 9999px rgba(0,0,0,.45);pointer-events:none"></div>' +
       '<div style="position:absolute;top:10px;left:0;right:0;text-align:center;color:#fff;font:400 17px Roboto,Arial,sans-serif;text-shadow:0 1px 4px #000;pointer-events:none;padding:0 70px">Enquadre a placa no retângulo</div>' +
       '<div id="cam-status" style="position:absolute;left:0;right:0;bottom:12px;text-align:center;color:#fff;font:400 17px Roboto,Arial,sans-serif;text-shadow:0 1px 4px #000;pointer-events:none;padding:0 90px"></div>' +
       '<div id="cam-giro" style="display:none;position:absolute;left:12px;right:12px;top:48px;text-align:center;background:#F9A825;color:#000;font:500 16px Roboto,Arial,sans-serif;padding:8px;border-radius:8px;pointer-events:none">Gire o celular para a horizontal</div>' +
       '<button id="cam-fechar" style="' + btn + ';top:10px;left:10px;width:52px;height:52px;font-size:26px">✕</button>' +
+      '<button id="cam-girar" aria-label="Girar imagem" style="' + btn + ';bottom:10px;left:14px;width:52px;height:52px;font-size:26px">🔄</button>' +
       '<button id="cam-luz" style="' + btn + ';top:10px;right:10px;width:52px;height:52px;font-size:26px;display:none">💡</button>' +
       '<div style="position:absolute;left:14px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:8px">' +
         '<button id="cam-mais" style="' + btn + ';position:static;width:60px;height:60px;font-size:36px">+</button>' +
@@ -5178,11 +5179,17 @@ if ('serviceWorker' in navigator) {
       '<button id="cam-foto" aria-label="Fotografar" style="' + btn + ';right:18px;top:50%;transform:translateY(-50%);width:84px;height:84px;background:#fff;border:6px solid #4FC3F7"></button>' +
       '</div>';
     conteudo = overlay.querySelector('#cam-conteudo');
+    vwrap = overlay.querySelector('#cam-vwrap');
     document.body.appendChild(overlay);
     video = overlay.querySelector('#cam-video');
     guia = overlay.querySelector('#cam-guia');
     elZoom = overlay.querySelector('#cam-zoom');
     btnLuz = overlay.querySelector('#cam-luz');
+    overlay.querySelector('#cam-girar').addEventListener('click', () => {
+      extraRot = (extraRot + 90) % 360;
+      try { localStorage.setItem('cam_rot', String(extraRot)); } catch (e) {}
+      layoutVideo();
+    });
     elStatus = overlay.querySelector('#cam-status');
     elGiro = overlay.querySelector('#cam-giro');
     btnFoto = overlay.querySelector('#cam-foto');
@@ -5207,6 +5214,22 @@ if ('serviceWorker' in navigator) {
     ajustarGuia();
   }
 
+  // Rotação aplicada só ao vídeo. Se a tela da câmera foi girada por CSS (celular que não
+  // trava na horizontal), o vídeo é contra-girado para continuar certo; o botão 🔄 ajusta à mão.
+  function rotacaoTotal() {
+    const base = (girarCss && window.innerHeight > window.innerWidth) ? 270 : 0;
+    return (base + extraRot) % 360;
+  }
+  function layoutVideo() {
+    if (!conteudo || !vwrap) return;
+    const r = rotacaoTotal();
+    const cw = conteudo.clientWidth, ch = conteudo.clientHeight;
+    const impar = (r % 180) !== 0;
+    vwrap.style.width = (impar ? ch : cw) + 'px';
+    vwrap.style.height = (impar ? cw : ch) + 'px';
+    vwrap.style.transform = 'translate(-50%,-50%) rotate(' + r + 'deg)';
+  }
+
   function ajustarGuia() {
     if (!overlay || !aberta) return;
     const W = conteudo.clientWidth, H = conteudo.clientHeight;
@@ -5215,6 +5238,7 @@ if ('serviceWorker' in navigator) {
     guia.style.width = guiaW + 'px';
     guia.style.height = guiaH + 'px';
     elGiro.style.display = (H > W && !girarCss) ? 'block' : 'none';
+    layoutVideo();
   }
 
   function status(t, ms) {
@@ -5256,6 +5280,7 @@ if ('serviceWorker' in navigator) {
     if (idle) { clearTimeout(idle); idle = null; }
     overlay.style.display = 'block';
     girarCss = false;
+    extraRot = parseInt(localStorage.getItem('cam_rot'), 10) || 0;
     aplicarLayout();
     status('Abrindo a câmera…');
     // Trava na horizontal (sem tela cheia, para não aparecer o aviso do Android nem travar a tela)
@@ -5414,14 +5439,21 @@ if ('serviceWorker' in navigator) {
   function prepararImagens() {
     const vw = video.videoWidth, vh = video.videoHeight;
     if (!vw || !vh) return null;
+    const r = rotacaoTotal();
+    const impar = (r % 180) !== 0;
     const esc = Math.min(video.clientWidth / vw, video.clientHeight / vh) * zd; // px de tela por px de vídeo
-    const gw = Math.min(vw, guiaW / esc), gh = Math.min(vh, guiaH / esc);
-    const sx = (vw - gw) / 2, sy = (vh - gh) / 2;
-    const larg = Math.round(Math.min(1400, Math.max(700, gw * 2)));
+    const gwV = guiaW / esc, ghV = guiaH / esc;   // retângulo da guia, medido em px de vídeo
+    const sw = Math.min(vw, impar ? ghV : gwV), sh = Math.min(vh, impar ? gwV : ghV);
+    const larg = Math.round(Math.min(1400, Math.max(700, gwV * 2)));
+    const f = larg / gwV;
     const c = document.createElement('canvas');
-    c.width = larg; c.height = Math.round(gh * larg / gw);
+    c.width = larg; c.height = Math.round(ghV * f);
     const ctx = c.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(video, sx, sy, gw, gh, 0, 0, c.width, c.height);
+    ctx.save();
+    ctx.translate(c.width / 2, c.height / 2);
+    ctx.rotate(r * Math.PI / 180); // deixa o texto na horizontal, como na tela
+    ctx.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, -sw * f / 2, -sh * f / 2, sw * f, sh * f);
+    ctx.restore();
     const img = ctx.getImageData(0, 0, c.width, c.height);
     const d = img.data, n = c.width * c.height;
     const cinza = new Uint8ClampedArray(n), hist = new Array(256).fill(0);
