@@ -5152,6 +5152,7 @@ if ('serviceWorker' in navigator) {
   let luz = false, alvoCam = null, lendo = false, aberta = false;
   let worker = null, workerPromessa = null, idle = null;
   let guiaW = 0, guiaH = 0;
+  let conteudo = null, girarCss = false;
 
   function aviso(t) { if (typeof toast === 'function') toast(t); }
 
@@ -5161,7 +5162,7 @@ if ('serviceWorker' in navigator) {
     overlay.id = 'cam-overlay';
     overlay.style.cssText = 'position:fixed;inset:0;z-index:600;background:#000;display:none;touch-action:none;-webkit-user-select:none;user-select:none';
     const btn = 'position:absolute;border:none;color:#fff;background:rgba(10,22,40,.78);border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:Roboto,Arial,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent';
-    overlay.innerHTML =
+    overlay.innerHTML = '<div id="cam-conteudo" style="position:absolute;inset:0">' +
       '<video id="cam-video" playsinline muted autoplay style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:center center;background:#000"></video>' +
       '<div id="cam-guia" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:3px solid #4FC3F7;border-radius:10px;box-shadow:0 0 0 9999px rgba(0,0,0,.45);pointer-events:none"></div>' +
       '<div style="position:absolute;top:10px;left:0;right:0;text-align:center;color:#fff;font:400 17px Roboto,Arial,sans-serif;text-shadow:0 1px 4px #000;pointer-events:none;padding:0 70px">Enquadre a placa no retângulo</div>' +
@@ -5174,7 +5175,9 @@ if ('serviceWorker' in navigator) {
         '<div id="cam-zoom" style="color:#fff;font:500 18px Roboto,Arial,sans-serif;text-shadow:0 1px 4px #000;min-width:56px;text-align:center"></div>' +
         '<button id="cam-menos" style="' + btn + ';position:static;width:60px;height:60px;font-size:40px">−</button>' +
       '</div>' +
-      '<button id="cam-foto" aria-label="Fotografar" style="' + btn + ';right:18px;top:50%;transform:translateY(-50%);width:84px;height:84px;background:#fff;border:6px solid #4FC3F7"></button>';
+      '<button id="cam-foto" aria-label="Fotografar" style="' + btn + ';right:18px;top:50%;transform:translateY(-50%);width:84px;height:84px;background:#fff;border:6px solid #4FC3F7"></button>' +
+      '</div>';
+    conteudo = overlay.querySelector('#cam-conteudo');
     document.body.appendChild(overlay);
     video = overlay.querySelector('#cam-video');
     guia = overlay.querySelector('#cam-guia');
@@ -5183,23 +5186,35 @@ if ('serviceWorker' in navigator) {
     elStatus = overlay.querySelector('#cam-status');
     elGiro = overlay.querySelector('#cam-giro');
     btnFoto = overlay.querySelector('#cam-foto');
-    overlay.querySelector('#cam-fechar').addEventListener('click', fechar);
+    overlay.querySelector('#cam-fechar').addEventListener('click', () => fechar());
     overlay.querySelector('#cam-mais').addEventListener('click', () => mudarZoom(+PASSO));
     overlay.querySelector('#cam-menos').addEventListener('click', () => mudarZoom(-PASSO));
     btnLuz.addEventListener('click', () => ligarLuz(!luz));
     btnFoto.addEventListener('click', fotografar);
-    window.addEventListener('resize', ajustarGuia);
-    document.addEventListener('fullscreenchange', () => { if (aberta && !document.fullscreenElement) fechar(true); });
+    window.addEventListener('resize', aplicarLayout);
+  }
+
+  // Se o celular não deixar travar na horizontal, a tela da câmera é girada por CSS:
+  // basta segurar o celular de lado.
+  function aplicarLayout() {
+    if (!overlay || !conteudo) return;
+    const W = window.innerWidth, H = window.innerHeight;
+    if (girarCss && H > W) {
+      conteudo.style.cssText = 'position:absolute;left:0;top:0;width:' + H + 'px;height:' + W + 'px;transform-origin:0 0;transform:translateX(' + W + 'px) rotate(90deg)';
+    } else {
+      conteudo.style.cssText = 'position:absolute;inset:0';
+    }
+    ajustarGuia();
   }
 
   function ajustarGuia() {
     if (!overlay || !aberta) return;
-    const W = overlay.clientWidth, H = overlay.clientHeight;
+    const W = conteudo.clientWidth, H = conteudo.clientHeight;
     guiaW = Math.round(W * (W > H ? 0.5 : 0.8));
     guiaH = Math.round(guiaW / 3.2);
     guia.style.width = guiaW + 'px';
     guia.style.height = guiaH + 'px';
-    elGiro.style.display = H > W ? 'block' : 'none';
+    elGiro.style.display = (H > W && !girarCss) ? 'block' : 'none';
   }
 
   function status(t, ms) {
@@ -5240,18 +5255,21 @@ if ('serviceWorker' in navigator) {
     aberta = true; alvoCam = el; lendo = false;
     if (idle) { clearTimeout(idle); idle = null; }
     overlay.style.display = 'block';
-    ajustarGuia();
+    girarCss = false;
+    aplicarLayout();
     status('Abrindo a câmera…');
-    // Tela cheia + horizontal (precisa ser pedido dentro do toque do usuário)
-    const fs = overlay.requestFullscreen ? overlay.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}) : Promise.resolve();
+    // Trava na horizontal (sem tela cheia, para não aparecer o aviso do Android nem travar a tela)
+    const trava = (async () => {
+      try {
+        if (screen.orientation && screen.orientation.lock) { await screen.orientation.lock('landscape'); return true; }
+      } catch (e) {}
+      return false;
+    })();
     const gm = navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
       audio: false
     });
-    fs.then(() => {
-      try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) {}
-      setTimeout(ajustarGuia, 300);
-    });
+    trava.then(ok => { girarCss = !ok; setTimeout(aplicarLayout, 250); });
     try {
       stream = await gm;
     } catch (e) {
@@ -5283,15 +5301,15 @@ if ('serviceWorker' in navigator) {
     garantirLeitor().catch(() => {});
   }
 
-  function fechar(jaSaiuDaTelaCheia) {
+  function fechar() {
     aberta = false; lendo = false;
     try { if (track && luz) track.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {}); } catch (e) {}
     if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
     track = null; caps = null; luz = false;
     if (video) { video.srcObject = null; video.style.transform = 'none'; }
-    if (overlay) overlay.style.display = 'none';
     try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
-    if (!jaSaiuDaTelaCheia && document.fullscreenElement) { try { document.exitFullscreen().catch(() => {}); } catch (e) {} }
+    girarCss = false;
+    if (overlay) overlay.style.display = 'none';
     // libera o leitor depois de um tempo sem uso
     if (worker && !idle) idle = setTimeout(() => { try { worker.terminate(); } catch (e) {} worker = null; workerPromessa = null; idle = null; }, 90000);
     alvoCam = null;
