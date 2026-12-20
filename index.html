@@ -1020,6 +1020,7 @@ function iniciarFirebase() {
     renderLista();
     if (document.getElementById('patio-overlay')?.classList.contains('open')) renderPatio();
     if (document.getElementById('rua-overlay')?.classList.contains('open')) renderRua();
+    if (typeof agendarAtualizacaoStatus === 'function') agendarAtualizacaoStatus(1500);
   }, (err) => {
     console.error('Firestore erro:', err);
     toast('Erro de conexão — usando dados locais');
@@ -1142,6 +1143,9 @@ async function salvarReg(reg) {
   } catch(e) {
     console.error('Erro ao salvar:', e);
     toast('Erro ao salvar no servidor');
+  } finally {
+    // Depois de qualquer entrada/saída, o app confere sozinho o status do Pátio/Rua
+    if (typeof agendarAtualizacaoStatus === 'function') agendarAtualizacaoStatus(1200);
   }
 }
 
@@ -1884,10 +1888,77 @@ async function atualizarEstadoCavalo(reg) {
   const novoEstado = { ...reg, dt };
   estadoCavalosAtual[key] = novoEstado; // aplica localmente já, o listener confirma depois
   try {
-    if (window._fbReady) await window._setDoc(window._doc('estadoCavalos', key), novoEstado);
+    if (window._fbReady && !isReadOnly()) await window._setDoc(window._doc('estadoCavalos', key), novoEstado);
   } catch (err) {
     console.error('Erro ao atualizar estado do cavalo:', err);
   }
+}
+
+// Cavalos cujo estado está sendo refeito pela internet: enquanto isso, o alerta
+// "já consta como DENTRO/FORA" não é mostrado (evita aviso falso com dado velho).
+const _estadoEmRecalculo = new Set();
+
+function _redesenharPatioRua() {
+  if (document.getElementById('patio-overlay')?.classList.contains('open')) renderPatio();
+  if (document.getElementById('rua-overlay')?.classList.contains('open')) renderRua();
+}
+
+// Refaz NA HORA, sem internet, o estado de um cavalo a partir dos registros que já
+// estão no aparelho (últimos 30 dias). Usado ao editar/excluir um registro e ao tocar
+// em "Atualizar status", para o Pátio/Rua e os alertas ficarem certos sem esperar o
+// servidor. `idAlterado`: registro que acabou de ser editado/excluído — se o estado
+// atual aponta para outro registro mais novo, ele é mantido. `forcar`: ignora essa
+// proteção (botão Atualizar status). Devolve false se não há registro local para
+// decidir (aí quem chamou confirma pela internet).
+function recalcularEstadoLocal(cavalo, idAlterado, forcar) {
+  if (!cavalo) return false;
+  const key = cavalo.toUpperCase();
+  const locais = regs.filter(r => (r.cavalo || '').toUpperCase() === key && !r.standBy && (r.entrada || r.saida));
+  if (!locais.length) return false;
+  const mais = locais.reduce((a, b) => {
+    const da = a.data + (a.entrada || a.saida || '');
+    const db = b.data + (b.entrada || b.saida || '');
+    if (da !== db) return db > da ? b : a;
+    if (a.id && b.id) return b.id > a.id ? b : a;
+    return b;
+  });
+  const dt = mais.data + (mais.entrada || mais.saida || '');
+  const atual = estadoCavalosAtual[key];
+  // Estado atual aponta para um registro mais novo que não foi mexido: mantém
+  if (!forcar && atual && atual.id !== idAlterado && atual.dt > dt) return true;
+  const novo = { ...mais, dt };
+  const chaves = Object.keys(novo);
+  const igual = !!atual && Object.keys(atual).length === chaves.length &&
+    chaves.every(k => JSON.stringify(atual[k]) === JSON.stringify(novo[k]));
+  estadoCavalosAtual[key] = novo;
+  if (!igual && window._fbReady && !isReadOnly()) {
+    try { Promise.resolve(window._setDoc(window._doc('estadoCavalos', key), novo)).catch(() => {}); } catch (e) {}
+  }
+  return true;
+}
+
+// Cavalo cujo estado apontava para um registro apagado/movido: corrige na hora,
+// só com os dados do aparelho. (A confirmação pela internet vem depois, quando o
+// servidor já recebeu a mudança — ver confirmarEstadoDoCavalo.)
+function corrigirEstadoLocalDoCavalo(cavalo, idAlterado) {
+  if (!cavalo) return false;
+  const key = cavalo.toUpperCase();
+  const ok = recalcularEstadoLocal(cavalo, idAlterado);
+  if (!ok) {
+    // sem registros locais: o estado antigo não vale mais; até confirmar, não alerta
+    if (estadoCavalosAtual[key] && estadoCavalosAtual[key].id === idAlterado) delete estadoCavalosAtual[key];
+    _estadoEmRecalculo.add(key);
+  }
+  _redesenharPatioRua();
+  return ok;
+}
+
+async function confirmarEstadoDoCavalo(cavalo) {
+  if (!cavalo) return;
+  const key = cavalo.toUpperCase();
+  try { await recalcularEstadoCavalo(cavalo); } catch (e) {}
+  _estadoEmRecalculo.delete(key);
+  _redesenharPatioRua();
 }
 
 // Recalcula o estado de um cavalo do zero (usado depois de excluir um
@@ -2676,7 +2747,7 @@ function resetForm() {
 // ou retira um cavalo do pátio manualmente, sem passar pelo fluxo normal de
 // registro). Usa o que for mais recente dos dois.
 function obterUltimoMovimentoConhecido(cavaloKey) {
-  const doRegistro = estadoCavalosAtual[cavaloKey];
+  const doRegistro = _estadoEmRecalculo.has(cavaloKey) ? null : estadoCavalosAtual[cavaloKey];
   const ajuste = ajustesPatio.find(a => (a.cavalo || '').toUpperCase() === cavaloKey);
 
   const candidatos = [];
@@ -2952,11 +3023,13 @@ function _confirmarDelComSenha() {
     regs = regs.filter(x => x.id !== idDel);
     _delId = null;
     salvar(); renderLista(); toast('Registro removido');
+    // Se o registro apagado era o mais recente conhecido desse cavalo, o estado
+    // dele é refeito NA HORA com os dados do aparelho (Pátio/Rua e alertas certos
+    // sem esperar a internet) e confirmado em segundo plano.
+    if (regRemovido && regRemovido.cavalo) corrigirEstadoLocalDoCavalo(regRemovido.cavalo, idDel);
     await deletarReg(idDel);
-    // Se o registro apagado era o mais recente conhecido desse cavalo (ou
-    // podia ser), recalcula o estado dele pra Pátio/Rua não ficarem apontando
-    // pro registro que não existe mais.
-    if (regRemovido && regRemovido.cavalo) await recalcularEstadoCavalo(regRemovido.cavalo);
+    // Já com a exclusão no servidor, confirma o estado pela internet.
+    if (regRemovido && regRemovido.cavalo) await confirmarEstadoDoCavalo(regRemovido.cavalo);
   });
 }
 
@@ -3113,10 +3186,16 @@ async function salvarEdicao() {
   _cacheHistoricoPorCampo && Object.keys(_cacheHistoricoPorCampo).forEach(k => delete _cacheHistoricoPorCampo[k]);
   _cacheHistoricoPorDia && Object.keys(_cacheHistoricoPorDia).forEach(k => delete _cacheHistoricoPorDia[k]);
   _cacheRegistrosCompleto = null;
+  // Estado do cavalo (Pátio/Rua e alertas) refeito na hora: vale também quando a
+  // placa foi corrigida — a placa antiga podia estar apontando para este registro.
+  const _cavAntigo = (_regEmEdicao.cavalo || '').toUpperCase();
+  if (_cavAntigo && _cavAntigo !== cav.toUpperCase()) corrigirEstadoLocalDoCavalo(_cavAntigo, editId);
+  recalcularEstadoLocal(cav, editId);
   fecharModal(); toast('Atualizado!');
   if (document.getElementById('lista')) renderLista();
   if (document.getElementById('historico-body')) renderHistorico();
   await salvarReg(regAtualizado);
+  if (_cavAntigo && _cavAntigo !== cav.toUpperCase()) confirmarEstadoDoCavalo(_cavAntigo); // placa corrigida: confirma a antiga pela internet
 
   // Se a placa do cavalo não estiver no banco de dados, oferece cadastrá-la
   if (cav && !cavaloExisteNoBanco(cav)) {
@@ -4329,7 +4408,6 @@ function abrirDetalheCartao(tipo, cavalo) {
 // aparece por cima de qualquer uma das duas telas, a que estiver aberta.
 async function recalcularEstadoAba() {
   if (isReadOnly()) { toast('Atualizar status é uma ação restrita a porteiros logados'); return; }
-  if (!window._fbReady) { toast('Sem conexão — tente novamente com internet'); return; }
   // Garante as listas mais atuais dos dois, mesmo que a outra tela (a que não
   // estava aberta) não tenha sido renderizada ainda nesta sessão.
   renderPatio();
@@ -4338,13 +4416,17 @@ async function recalcularEstadoAba() {
   (_patioAtual||[]).forEach(r => placas.add(r.cavalo));
   (_ruaAtual||[]).forEach(r => placas.add(r.cavalo));
   if (!placas.size) { toast('Nada para atualizar'); return; }
-  toast('Atualizando ' + placas.size + ' ' + (placas.size !== 1 ? 'caminhões' : 'caminhão') + '...');
+  // 1) NA HORA: refaz o estado com os registros que já estão no aparelho
+  placas.forEach(p => recalcularEstadoLocal(p, null, true));
+  renderPatio();
+  renderRua();
+  if (!window._fbReady) { toast('Atualizado com os dados do aparelho (sem conexão)'); return; }
+  toast('Atualizado ✓ — confirmando com o servidor...');
   try {
-    // Em paralelo, 8 de cada vez (antes era um caminhão por vez, esperando cada
-    // consulta + gravação terminar antes de começar a próxima).
+    // 2) Confirma pela internet em segundo plano: 12 de cada vez.
     const lista = [...placas];
-    for (let i = 0; i < lista.length; i += 8) {
-      await Promise.all(lista.slice(i, i + 8).map(p => recalcularEstadoCavalo(p)));
+    for (let i = 0; i < lista.length; i += 12) {
+      await Promise.all(lista.slice(i, i + 12).map(p => recalcularEstadoCavalo(p)));
     }
     renderPatio();
     renderRua();
@@ -4469,6 +4551,87 @@ setInterval(atualizarTelasLocal, 60000);
 document.addEventListener('visibilitychange', atualizarTelasLocal);
 window.addEventListener('focus', atualizarTelasLocal);
 window.addEventListener('online', atualizarTelasLocal);
+
+// ── Atualização automática do status do Pátio/Rua ───────────────────
+// Faz sozinho o que o botão "↻ Atualizar status" faz, sem travar a navegação:
+//  1) NA HORA, só com dados do aparelho: confere se algum registro mais novo não
+//     chegou a atualizar o estado do cavalo (e atualiza, na mesma ordem do registro);
+//  2) em segundo plano, só no porteiro logado: confirma pela internet apenas os
+//     cavalos "suspeitos" (estado apontando para um registro que não existe mais
+//     nos últimos 30 dias, ex.: foi apagado em outro aparelho) — poucas leituras.
+// Roda ao registrar, ao voltar para o app (vindo de segundo plano), ao reconectar,
+// quando os registros mudam (inclusive em outro aparelho) e a cada 2 minutos.
+// O botão continua existindo por segurança.
+let _autoRodando = false, _autoUltimaRede = 0, _autoAgendado = null;
+
+function reconciliarEstadosLocais() {
+  const porCav = {};
+  regs.forEach(r => {
+    if (!r || !r.cavalo || r.standBy || !(r.entrada || r.saida) || !r.id) return;
+    (porCav[r.cavalo.toUpperCase()] = porCav[r.cavalo.toUpperCase()] || []).push(r);
+  });
+  let mudou = false;
+  for (const key in porCav) {
+    const antes = estadoCavalosAtual[key];
+    const base = (antes && antes.id) ? antes.id : 0;
+    const novos = porCav[key].filter(r => r.id > base).sort((a, b) => a.id - b.id);
+    if (!novos.length) continue;
+    // mesmas regras do registro normal (a ordem de criação manda, não a hora digitada)
+    novos.forEach(r => { atualizarEstadoCavalo(r); });
+    if (estadoCavalosAtual[key] !== antes) mudou = true;
+  }
+  return mudou;
+}
+
+function _estadosSuspeitos() {
+  if (!regs.length) return []; // registros ainda não carregados: nada a comparar
+  const corte = new Date();
+  corte.setDate(corte.getDate() - (LIMITE_DIAS_LISTENER_GLOBAL - 2));
+  const corteIso = corte.getFullYear() + '-' + String(corte.getMonth() + 1).padStart(2, '0') + '-' + String(corte.getDate()).padStart(2, '0');
+  const ids = new Set(regs.map(r => r.id));
+  return Object.keys(estadoCavalosAtual).filter(k => {
+    const st = estadoCavalosAtual[k];
+    return st && st.id && st.data && st.data >= corteIso && !ids.has(st.id);
+  });
+}
+
+async function atualizarStatusAutomatico(opcoes) {
+  if (_autoRodando || document.hidden || !acessoLiberado()) return;
+  _autoRodando = true;
+  try {
+    if (reconciliarEstadosLocais()) _redesenharPatioRua();
+    // confirmação pela internet: só porteiro logado, online, e no máximo a cada 2 min
+    if (isReadOnly() || !window._fbReady || navigator.onLine === false) return;
+    const agora = Date.now();
+    if (!(opcoes && opcoes.forcarRede) && agora - _autoUltimaRede < 120000) return;
+    _autoUltimaRede = agora;
+    const suspeitos = _estadosSuspeitos().slice(0, 30);
+    for (let i = 0; i < suspeitos.length; i += 5) {
+      const grupo = suspeitos.slice(i, i + 5);
+      grupo.forEach(k => _estadoEmRecalculo.add(k));
+      await Promise.all(grupo.map(k => recalcularEstadoCavalo(k).catch(() => {})));
+      grupo.forEach(k => _estadoEmRecalculo.delete(k));
+      _redesenharPatioRua();
+      await new Promise(r => setTimeout(r, 40)); // dá espaço para a tela continuar fluida
+    }
+  } catch (e) {
+    console.error('Atualização automática do status:', e);
+  } finally {
+    _autoRodando = false;
+  }
+}
+
+function agendarAtualizacaoStatus(atrasoMs, opcoes) {
+  clearTimeout(_autoAgendado);
+  _autoAgendado = setTimeout(() => atualizarStatusAutomatico(opcoes), atrasoMs || 0);
+}
+
+document.addEventListener('visibilitychange', () => { if (!document.hidden) agendarAtualizacaoStatus(400, { forcarRede: true }); });
+window.addEventListener('focus', () => agendarAtualizacaoStatus(600));
+window.addEventListener('pageshow', () => agendarAtualizacaoStatus(600, { forcarRede: true }));
+window.addEventListener('online', () => agendarAtualizacaoStatus(1500, { forcarRede: true }));
+setInterval(() => agendarAtualizacaoStatus(0), 120000);
+agendarAtualizacaoStatus(5000, { forcarRede: true }); // ao abrir o app
 
 // Confirma a saída de um caminhão em Stand By com o horário atual
 async function confirmarSaidaStandBy(id) {
