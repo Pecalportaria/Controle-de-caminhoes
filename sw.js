@@ -12,7 +12,7 @@
 // Se quiser forçar todos os aparelhos a buscar uma versão nova do app da
 // próxima vez (ex: depois de uma atualização importante), basta mudar o
 // número da versão abaixo (v1 → v2, etc.).
-const CACHE_NAME = 'transpecal-cache-v3';
+const CACHE_NAME = 'transpecal-cache-v4';
 
 // Arquivos essenciais para o app abrir (o resto — fontes, Firebase — vai
 // sendo guardado automaticamente conforme é usado, na função fetch abaixo).
@@ -23,18 +23,37 @@ const APP_SHELL = [
   './icon-192.png',
 ];
 
-// Requisições que devem SEMPRE tentar buscar a versão mais nova primeiro
-// (só usando o cache guardado se estiver realmente sem internet). Cobre a
-// própria página (navegação) e o index.html — assim uma atualização do app
-// aparece na hora, em vez de só na segunda abertura.
-function ehConteudoQueDeveSerSempreAtual(req) {
+// A página principal (navegação e index.html) é aberta DIRETO da cópia guardada
+// neste aparelho — instantâneo, sem esperar a internet. Por trás, o app busca a
+// versão mais nova e atualiza a cópia; quando há versão nova, as telas abertas
+// recebem um aviso e a nova versão passa a valer na próxima abertura do app.
+function ehPaginaPrincipal(req) {
   if (req.mode === 'navigate') return true;
   try {
     const url = new URL(req.url);
-    return url.pathname.endsWith('/index.html') || url.pathname === '/' || url.pathname.endsWith('/sw.js');
+    return url.pathname.endsWith('/index.html') || url.pathname.endsWith('/');
   } catch (e) {
     return false;
   }
+}
+
+// Diz se a resposta nova é diferente da cópia guardada (ETag, tamanho ou data).
+async function versaoMudou(antiga, nova) {
+  try {
+    const eA = antiga.headers.get('etag'), eN = nova.headers.get('etag');
+    if (eA && eN) return eA !== eN;
+    const lA = antiga.headers.get('last-modified'), lN = nova.headers.get('last-modified');
+    if (lA && lN) return lA !== lN;
+    const tA = (await antiga.clone().text()).length, tN = (await nova.clone().text()).length;
+    return tA !== tN;
+  } catch (e) {
+    return false;
+  }
+}
+
+async function avisarTelasAbertas() {
+  const telas = await self.clients.matchAll({ type: 'window' });
+  telas.forEach((t) => t.postMessage({ tipo: 'nova-versao' }));
 }
 
 self.addEventListener('install', (event) => {
@@ -66,47 +85,28 @@ self.addEventListener('fetch', (event) => {
   // usam WebSocket/streams e não passam por aqui.
   if (req.method !== 'GET') return;
 
-  // A página principal (e o próprio sw.js): busca a versão mais nova na
-  // internet primeiro; só cai para a cópia guardada se estiver offline.
-  // Isso garante que uma atualização do app apareça imediatamente, e o
-  // cache serve só como "plano B" para quando não houver conexão.
-  if (ehConteudoQueDeveSerSempreAtual(req)) {
-    event.respondWith(
-      (async () => {
-        // SEM INTERNET (modo avião, sem sinal): nem tenta a rede — abre
-        // direto a cópia guardada, instantâneo. Se por algum motivo não
-        // houver cópia, aí sim tenta a rede.
-        if (self.navigator && self.navigator.onLine === false) {
-          const offline = await caches.match(req) || await caches.match('./index.html');
-          if (offline) return offline;
+  // Página principal: abre na hora da cópia guardada e atualiza por trás.
+  if (ehPaginaPrincipal(req)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const cacheado = await cache.match(req, { ignoreSearch: true }) || await cache.match('./index.html');
+
+      const atualizar = fetch(req).then(async (res) => {
+        if (res && res.ok) {
+          await cache.put(req, res.clone());
+          if (cacheado && await versaoMudou(cacheado, res)) await avisarTelasAbertas();
         }
+        return res;
+      }).catch(() => null);
 
-        // Uma única busca na rede — usada tanto pra responder rápido quanto
-        // pra atualizar o cache, sem duplicar a requisição.
-        const buscaRede = fetch(req).then((res) => {
-          const copia = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, copia)).catch(() => {});
-          return res;
-        }).catch(() => null);
-
-        // Dá até 1,5 segundo pra rede responder. Se não responder nesse
-        // tempo (sinal fraco/instável), abre a cópia guardada na hora em
-        // vez de deixar a tela travada — a busca continua por trás e
-        // atualiza o cache, então a versão nova aparece na próxima abertura.
-        const espera = new Promise((resolve) => setTimeout(() => resolve(undefined), 1500));
-        const primeiro = await Promise.race([buscaRede, espera]);
-
-        if (primeiro) return primeiro; // rede respondeu a tempo
-
-        const cacheado = await caches.match(req);
-        if (cacheado) return cacheado;
-
-        // Sem cache ainda (ex: primeiríssima abertura): só resta esperar a
-        // rede terminar, mesmo que demore.
-        const resultadoFinal = await buscaRede;
-        return resultadoFinal || caches.match('./index.html');
-      })()
-    );
+      if (cacheado) {
+        event.waitUntil(atualizar); // continua atualizando por trás, sem atrasar a abertura
+        return cacheado;
+      }
+      // Primeiríssima abertura (ainda não há cópia): só resta esperar a rede.
+      const res = await atualizar;
+      return res || Response.error();
+    })());
     return;
   }
 
