@@ -344,6 +344,8 @@ input[type="date"]::-webkit-calendar-picker-indicator{display:none}
 .hist-linha{display:grid;grid-template-columns:auto 1fr auto auto;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid #1565C030;font-size:12px}
 .hist-destino{color:#90A4AE;font-size:11px;grid-column:2;margin-top:1px}
 .hist-linha:last-child{border-bottom:none}
+.hist-linha[data-reg]{touch-action:manipulation;-webkit-user-select:none;user-select:none;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s}
+.hist-linha.tocado{background:rgba(66,165,245,.22)}
 .hist-data{color:#B0BEC5;font-family:'Barlow Condensed',sans-serif;font-size:13px;font-weight:600;min-width:60px}
 .hist-motor{color:#FFFFFF;font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hist-hora{color:#42A5F5;font-family:'Barlow Condensed',sans-serif;font-size:13px;font-weight:700;text-align:right}
@@ -3051,7 +3053,29 @@ function preencherPendente(id, campo) {
   _editRegInterno(id, campo);
 }
 
-// Duplo clique no motorista do histórico: exige turno + senha → abre edição na aba Registros
+// Duplo toque em qualquer parte do card do histórico (linha inteira, não só o nome do
+// motorista): dois toques em até ~0,65 s no mesmo card (em qualquer ponto dele) abrem a edição.
+// O 1º toque pinta o card de azul por um instante para mostrar que foi registrado.
+// (Não usa o evento nativo dblclick, que no celular é rígido demais e falha à toa.)
+(function () {
+  let ultId = null, ultT = 0;
+  document.addEventListener('click', function (e) {
+    const linha = e.target.closest && e.target.closest('.hist-linha[data-reg]');
+    if (!linha) return;
+    const id = linha.dataset.reg, agora = Date.now();
+    if (ultId === id && agora - ultT < 650) {
+      ultId = null;
+      linha.classList.remove('tocado');
+      setTimeout(() => abrirEdicaoDoHistorico(isNaN(Number(id)) ? id : Number(id)), 0);
+      return;
+    }
+    ultId = id; ultT = agora;
+    linha.classList.add('tocado');
+    setTimeout(() => linha.classList.remove('tocado'), 650);
+  }, true);
+})();
+
+// Abre a edição de um registro do histórico: exige turno + senha → abre edição na aba Registros
 function abrirEdicaoDoHistorico(id) {
   if (!euEstouLogado()) { turnoAtivo() ? toast('Turno ativo em outro dispositivo — ' + getTurno().nome) : (toast('Faça login para iniciar o turno'), abrirLoginTurno()); return; }
   const t = getTurno();
@@ -3649,13 +3673,13 @@ function renderHistoricoLista(lista, el) {
         '<span class="hist-total">'+items.length+' registro'+(items.length>1?'s':'')+'</span>'+
       '</div>'+
       items.map(r =>
-        '<div class="hist-linha">'+
+        '<div class="hist-linha" data-reg="'+r.id+'">'+
           '<div>'+
             '<div class="hist-data">'+fmtD(r.data)+'</div>'+
             '<div style="font-size:10px;color:#42A5F5;font-weight:700;letter-spacing:.06em;margin-top:2px">'+(r.carreta||'—')+'</div>'+
           '</div>'+
           '<div>'+
-            '<div class="hist-motor" ondblclick="abrirEdicaoDoHistorico('+r.id+')" style="cursor:pointer">'+r.motorista+'</div>'+
+            '<div class="hist-motor">'+r.motorista+'</div>'+
             '<div class="hist-destino">'+(r.destino||'—')+'</div>'+
           '</div>'+
           '<div class="hist-hora">'+(r.entrada?'<span style="font-size:12px;color:#42A5F5;display:block;text-align:right">ENT</span>'+r.entrada:r.saida?'<span style="font-size:12px;color:#FFB74D;display:block;text-align:right">SAÍDA</span>'+r.saida:'—')+'</div>'+
