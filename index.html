@@ -348,8 +348,8 @@ input[type="date"]::-webkit-calendar-picker-indicator{display:none}
 .tour-pilula{display:flex;align-items:center;gap:6px;height:28px;padding:0 13px 0 5px;border-radius:999px;background:#1565C0;border:1px solid #64B5F6;color:#fff;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:14px;letter-spacing:.1em;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .tour-pilula .tp-i{width:19px;height:19px;border-radius:50%;background:#fff;color:#1565C0;display:flex;align-items:center;justify-content:center;font-size:14px;line-height:1;letter-spacing:0}
 .tour-pilula:active{background:#1E88E5}
-.tour-pilula.novo{animation:tourPulso 1.8s ease-in-out infinite}
-@keyframes tourPulso{0%,100%{box-shadow:0 0 0 0 rgba(100,181,246,.75)}55%{box-shadow:0 0 0 8px rgba(100,181,246,0)}}
+.tour-pilula.novo{animation:tourPulso 1.2s ease-in-out infinite}
+@keyframes tourPulso{0%,100%{box-shadow:0 0 0 0 rgba(100,181,246,.8);background:#1565C0}50%{box-shadow:0 0 0 9px rgba(100,181,246,0);background:#42A5F5}}
 @media (prefers-reduced-motion:reduce){.tour-pilula.novo{animation:none}}
 .hist-linha[data-reg]{touch-action:manipulation;-webkit-user-select:none;user-select:none;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s}
 .hist-linha.tocado{background:rgba(66,165,245,.22)}
@@ -1393,6 +1393,7 @@ function carregarTurno() {
 }
 
 function atualizarTurnoBar() {
+  if (typeof atualizarPilulaTour === 'function') atualizarPilulaTour();
   const t = getTurno();
   const info = document.getElementById('turno-info');
   const btn = document.getElementById('turno-btn');
@@ -1469,8 +1470,12 @@ async function confirmarSenhaLeitura() {
     }
   } else {
     toast('Acesso liberado — modo somente leitura');
+    // Toda vez que o app abre com a senha de somente leitura, a pílula TOUR pisca
+    // (mesmo que o tour já tenha sido visto neste aparelho)
+    sessionStorage.setItem('tour_pulsar', '1');
   }
   aplicarGateAcesso();
+  if (typeof atualizarPilulaTour === 'function') atualizarPilulaTour();
   agendarTourPrimeiraVez();
 }
 
@@ -4735,6 +4740,8 @@ function construirPassosTour() {
 
 function iniciarTour() {
   if (!acessoLiberado()) { toast('Digite a senha para acessar o aplicativo'); return; }
+  sessionStorage.removeItem('tour_pulsar');
+  atualizarPilulaTour();
   tourPassos = construirPassosTour();
   tourIndex = 0;
   document.getElementById('tour-overlay').classList.add('open');
@@ -4893,7 +4900,10 @@ if (!localStorage.getItem('tour_visto')) {
 // A pílula TOUR do cabeçalho pulsa enquanto o tour ainda não foi visto neste aparelho
 function atualizarPilulaTour() {
   const b = document.getElementById('tour-help-btn');
-  if (b) b.classList.toggle('novo', !localStorage.getItem('tour_visto'));
+  if (!b) return;
+  const primeiraVez = !localStorage.getItem('tour_visto');
+  const sessaoLeitura = sessionStorage.getItem('tour_pulsar') === '1' && !euEstouLogado();
+  b.classList.toggle('novo', primeiraVez || sessaoLeitura);
 }
 atualizarPilulaTour();
 
