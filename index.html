@@ -344,6 +344,13 @@ input[type="date"]::-webkit-calendar-picker-indicator{display:none}
 .hist-linha{display:grid;grid-template-columns:auto 1fr auto auto;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid #1565C030;font-size:12px}
 .hist-destino{color:#90A4AE;font-size:11px;grid-column:2;margin-top:1px}
 .hist-linha:last-child{border-bottom:none}
+/* Botão do tour em forma de pílula — pulsa enquanto o tour ainda não foi visto */
+.tour-pilula{display:flex;align-items:center;gap:6px;height:28px;padding:0 13px 0 5px;border-radius:999px;background:#1565C0;border:1px solid #64B5F6;color:#fff;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:14px;letter-spacing:.1em;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.tour-pilula .tp-i{width:19px;height:19px;border-radius:50%;background:#fff;color:#1565C0;display:flex;align-items:center;justify-content:center;font-size:14px;line-height:1;letter-spacing:0}
+.tour-pilula:active{background:#1E88E5}
+.tour-pilula.novo{animation:tourPulso 1.8s ease-in-out infinite}
+@keyframes tourPulso{0%,100%{box-shadow:0 0 0 0 rgba(100,181,246,.75)}55%{box-shadow:0 0 0 8px rgba(100,181,246,0)}}
+@media (prefers-reduced-motion:reduce){.tour-pilula.novo{animation:none}}
 .hist-linha[data-reg]{touch-action:manipulation;-webkit-user-select:none;user-select:none;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s}
 .hist-linha.tocado{background:rgba(66,165,245,.22)}
 .hist-data{color:#B0BEC5;font-family:'Barlow Condensed',sans-serif;font-size:13px;font-weight:600;min-width:60px}
@@ -387,7 +394,7 @@ body.kb-aberto .acesso-restrito-box{padding-bottom:var(--kb-h,340px)}
   <div class="header-top">
     <span class="header-title">TransPecal</span>
     <div style="display:flex;align-items:center;gap:8px">
-      <button id="tour-help-btn" onclick="iniciarTour()" aria-label="Ajuda / Tour guiado" style="width:26px;height:26px;border-radius:50%;background:#1565C040;border:1px solid #1565C0;color:#90CAF9;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0">?</button>
+      <button id="tour-help-btn" class="tour-pilula" onclick="iniciarTour()" aria-label="Tour guiado — como usar o app"><span class="tp-i">?</span>TOUR</button>
       <span class="header-badge" id="ano-badge">2026</span>
     </div>
   </div>
@@ -4743,6 +4750,7 @@ function fecharTour(marcarVisto) {
   document.getElementById('tour-spotlight').style.opacity = '0';
   document.getElementById('config-overlay').classList.remove('open');
   if (marcarVisto) localStorage.setItem('tour_visto', '1');
+  atualizarPilulaTour();
 }
 
 function tourProximo() {
@@ -4867,6 +4875,7 @@ window.addEventListener('resize', () => {
 new MutationObserver(() => {
   if (!document.getElementById('tour-overlay').classList.contains('open')) {
     localStorage.setItem('tour_visto', '1');
+    atualizarPilulaTour();
   }
 }).observe(document.getElementById('tour-overlay'), { attributes: true, attributeFilter: ['class'] });
 
@@ -4880,6 +4889,13 @@ function agendarTourPrimeiraVez() {
 if (!localStorage.getItem('tour_visto')) {
   agendarTourPrimeiraVez();
 }
+
+// A pílula TOUR do cabeçalho pulsa enquanto o tour ainda não foi visto neste aparelho
+function atualizarPilulaTour() {
+  const b = document.getElementById('tour-help-btn');
+  if (b) b.classList.toggle('novo', !localStorage.getItem('tour_visto'));
+}
+atualizarPilulaTour();
 
 renderLista();
 atualizarTurnoBar();
