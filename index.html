@@ -148,7 +148,7 @@ body{font-family:'Barlow',sans-serif;background:#0A1628;color:var(--text);min-he
 .header{background:linear-gradient(180deg,#0D1F3C 0%,#0A1628 100%);padding:14px 16px 10px;border-bottom:2px solid #1565C0}
 .header-top{display:flex;align-items:center;justify-content:space-between}
 .header-title{font-family:'Barlow Condensed',sans-serif;font-size:22px;font-weight:800;color:#fff;letter-spacing:.08em;text-transform:uppercase}
-.header-badge{background:#1565C0;color:#fff;font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;letter-spacing:.04em}
+.header-badge{background:#1565C0;color:#fff;font-size:15px;font-weight:700;line-height:24px;padding:0 12px;border-radius:20px;letter-spacing:.04em}
 .header-sub{font-size:11px;color:#546E7A;margin-top:2px;letter-spacing:.03em}
 
 /* TABS */
@@ -360,8 +360,8 @@ input[type="date"]::-webkit-calendar-picker-indicator{display:none}
 .hist-destino{color:#90A4AE;font-size:11px;grid-column:2;margin-top:1px}
 .hist-linha:last-child{border-bottom:none}
 /* Botão do tour em forma de pílula — pulsa enquanto o tour ainda não foi visto */
-.tour-pilula{display:flex;align-items:center;gap:6px;height:28px;padding:0 13px 0 5px;border-radius:999px;background:#1565C0;border:1px solid #64B5F6;color:#fff;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:14px;letter-spacing:.1em;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.tour-pilula .tp-i{width:19px;height:19px;border-radius:50%;background:#fff;color:#1565C0;display:flex;align-items:center;justify-content:center;font-size:14px;line-height:1;letter-spacing:0}
+.tour-pilula{display:flex;align-items:center;gap:6px;height:24px;padding:0 10px 0 4px;border-radius:999px;background:#1565C0;border:1px solid #64B5F6;color:#fff;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:12.5px;letter-spacing:.08em;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.tour-pilula .tp-i{width:16px;height:16px;border-radius:50%;background:#fff;color:#1565C0;display:flex;align-items:center;justify-content:center;font-size:12px;line-height:1;letter-spacing:0}
 .tour-pilula:active{background:#1E88E5}
 .tour-pilula.novo{animation:tourPulso 1.2s ease-in-out infinite}
 @keyframes tourPulso{0%,100%{box-shadow:0 0 0 0 rgba(100,181,246,.8);background:#1565C0}50%{box-shadow:0 0 0 9px rgba(100,181,246,0);background:#42A5F5}}
@@ -407,13 +407,9 @@ body.kb-aberto .acesso-restrito-box{padding-bottom:var(--kb-h,340px)}
 
 <div class="header">
   <div class="header-top">
-    <div style="display:flex;align-items:center;gap:10px">
-      <span class="header-title">TransPecal</span>
-      <span class="header-badge" id="ano-badge">2026</span>
-    </div>
-    <div style="display:flex;align-items:center">
-      <button id="tour-help-btn" class="tour-pilula" onclick="iniciarTour()" aria-label="Tour guiado — como usar o app"><span class="tp-i">?</span>TOUR</button>
-    </div>
+    <span class="header-title">TransPecal</span>
+    <span class="header-badge" id="ano-badge">2026</span>
+    <button id="tour-help-btn" class="tour-pilula" onclick="iniciarTour()" aria-label="Tour guiado — como usar o app"><span class="tp-i">?</span>TOUR</button>
   </div>
   <div class="header-sub">Controle de entrada e saída de caminhões</div>
   <div id="turno-bar" style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;padding:6px 10px;background:#0D1F3C;border-radius:8px;border:1px solid #1565C040">
@@ -2053,7 +2049,8 @@ async function recalcularEstadoCavalo(cavalo) {
   const key = cavalo.toUpperCase();
   try {
     delete _cacheHistoricoPorCampo['cavalo:' + cavalo]; // força buscar de novo, sem o registro apagado
-    const todosDoCavalo = await buscarHistoricoPorCampoExato('cavalo', cavalo);
+    const recentes = regs.filter(r => r.cavalo && r.cavalo.toUpperCase() === key && !r.standBy);
+    const todosDoCavalo = recentes.length ? recentes : await buscarHistoricoPorCampoExato('cavalo', cavalo);
     const validos = todosDoCavalo.filter(r => !r.standBy);
     if (!validos.length) {
       if (!isReadOnly()) await window._deleteDoc(window._doc('estadoCavalos', key));
@@ -4532,24 +4529,11 @@ async function recalcularEstadoAba() {
   placas.forEach(p => recalcularEstadoLocal(p, null, true));
   renderPatio();
   renderRua();
-  if (!window._fbReady) { toast('Atualizado com os dados do aparelho (sem conexão)'); return; }
-  toast('Atualizado ✓ — confirmando com o servidor...');
-  try {
-    // 2) Confirma pela internet em segundo plano: 12 de cada vez.
-    const lista = [...placas];
-    for (let i = 0; i < lista.length; i += 12) {
-      await Promise.all(lista.slice(i, i + 12).map(p => recalcularEstadoCavalo(p)));
-    }
-    renderPatio();
-    renderRua();
-    toast('Atualização concluída ✓');
-  } catch (err) {
-    console.error('Erro ao atualizar status em massa:', err);
-    toast('Erro ao atualizar — tente de novo');
-  }
+  renderPatio();
+  renderRua();
+  toast('Atualização concluída ✓');
 }
 
-// ── Rua — caminhões fora da empresa ───────────────
 function calcularRua() {
   // Mesmo princípio do Pátio: usa o estado completo (estadoCavalosAtual), não
   // só os últimos 30 dias, pra não perder caminhões parados na rua há mais tempo.
@@ -4707,25 +4691,12 @@ function _estadosSuspeitos() {
   });
 }
 
+const _jaConferidos = new Set();
 async function atualizarStatusAutomatico(opcoes) {
   if (_autoRodando || document.hidden || !acessoLiberado()) return;
   _autoRodando = true;
   try {
     if (reconciliarEstadosLocais()) _redesenharPatioRua();
-    // confirmação pela internet: só porteiro logado, online, e no máximo a cada 2 min
-    if (isReadOnly() || !window._fbReady || navigator.onLine === false) return;
-    const agora = Date.now();
-    if (!(opcoes && opcoes.forcarRede) && agora - _autoUltimaRede < 120000) return;
-    _autoUltimaRede = agora;
-    const suspeitos = _estadosSuspeitos().slice(0, 30);
-    for (let i = 0; i < suspeitos.length; i += 5) {
-      const grupo = suspeitos.slice(i, i + 5);
-      grupo.forEach(k => _estadoEmRecalculo.add(k));
-      await Promise.all(grupo.map(k => recalcularEstadoCavalo(k).catch(() => {})));
-      grupo.forEach(k => _estadoEmRecalculo.delete(k));
-      _redesenharPatioRua();
-      await new Promise(r => setTimeout(r, 40)); // dá espaço para a tela continuar fluida
-    }
   } catch (e) {
     console.error('Atualização automática do status:', e);
   } finally {
@@ -4770,15 +4741,7 @@ async function atualizarStatusNaAbertura(semEsperarLista) {
     // 1) na hora, com os registros que já estão no aparelho
     placas.forEach(p => recalcularEstadoLocal(p, null, true));
     _redesenharPatioRua();
-    // 2) pela internet, em segundo plano, 12 por vez
-    for (let i = 0; i < placas.length; i += 12) {
-      const grupo = placas.slice(i, i + 12);
-      grupo.forEach(p => _estadoEmRecalculo.add(p.toUpperCase()));
-      await Promise.all(grupo.map(p => recalcularEstadoCavalo(p).catch(() => {})));
-      grupo.forEach(p => _estadoEmRecalculo.delete(p.toUpperCase()));
-      _redesenharPatioRua();
-      await new Promise(r => setTimeout(r, 40)); // a tela continua fluida
-    }
+    // Sem consulta ao servidor aqui: estadoCavalos já chega atualizado pelo listener
     if (placas.length) toast('Pátio e Rua atualizados ✓');
   } catch (e) {
     console.error('Atualização forçada na abertura:', e);
