@@ -1987,7 +1987,7 @@ async function recalcularEstadoCavalo(cavalo) {
     const todosDoCavalo = await buscarHistoricoPorCampoExato('cavalo', cavalo);
     const validos = todosDoCavalo.filter(r => !r.standBy);
     if (!validos.length) {
-      await window._deleteDoc(window._doc('estadoCavalos', key));
+      if (!isReadOnly()) await window._deleteDoc(window._doc('estadoCavalos', key));
       delete estadoCavalosAtual[key];
       return;
     }
@@ -2008,7 +2008,7 @@ async function recalcularEstadoCavalo(cavalo) {
       chaves.every(k => JSON.stringify(atual[k]) === JSON.stringify(novoEstado[k]));
     estadoCavalosAtual[key] = novoEstado;
     // Estado já correto no banco: não regrava (mais rápido e gasta menos cota)
-    if (igual) return;
+    if (igual || isReadOnly()) return;
     await window._setDoc(window._doc('estadoCavalos', key), novoEstado);
   } catch (err) {
     console.error('Erro ao recalcular estado do cavalo:', err);
@@ -4671,6 +4671,64 @@ window.addEventListener('pageshow', () => agendarAtualizacaoStatus(600, { forcar
 window.addEventListener('online', () => agendarAtualizacaoStatus(1500, { forcarRede: true }));
 setInterval(() => agendarAtualizacaoStatus(0), 120000);
 agendarAtualizacaoStatus(5000, { forcarRede: true }); // ao abrir o app
+
+// ── Atualização FORÇADA do Pátio/Rua sempre que o app abre ───────────
+// Igual ao botão "↻ Atualizar status", mas sozinha: toda vez que o app abre (e
+// quando volta de mais de 1 minuto em segundo plano), refaz o estado de todos os
+// caminhões do Pátio e da Rua — na hora com os dados do aparelho e depois pela
+// internet, em segundo plano, 12 por vez, sem travar a tela.
+let _statusAberturaFeito = false, _aberturaTentativas = 0, _aberturaTimer = null, _ocultoDesde = 0;
+
+function _placasDoPatioERua() {
+  const placas = new Set();
+  try { aplicarAjustesPatio(calcularPatio()).forEach(r => r.cavalo && placas.add(r.cavalo)); } catch (e) {}
+  try { calcularRua().forEach(r => r.cavalo && placas.add(r.cavalo)); } catch (e) {}
+  return placas;
+}
+
+async function atualizarStatusNaAbertura(semEsperarLista) {
+  if (_statusAberturaFeito || document.hidden || !acessoLiberado()) return false;
+  if (!window._fbReady || navigator.onLine === false) return false;
+  const placas = [..._placasDoPatioERua()];
+  // espera a lista do banco chegar (se ainda vazia), até ~18 s
+  if (!placas.length && !semEsperarLista) return false;
+  _statusAberturaFeito = true;
+  try {
+    // 1) na hora, com os registros que já estão no aparelho
+    placas.forEach(p => recalcularEstadoLocal(p, null, true));
+    _redesenharPatioRua();
+    // 2) pela internet, em segundo plano, 12 por vez
+    for (let i = 0; i < placas.length; i += 12) {
+      const grupo = placas.slice(i, i + 12);
+      grupo.forEach(p => _estadoEmRecalculo.add(p.toUpperCase()));
+      await Promise.all(grupo.map(p => recalcularEstadoCavalo(p).catch(() => {})));
+      grupo.forEach(p => _estadoEmRecalculo.delete(p.toUpperCase()));
+      _redesenharPatioRua();
+      await new Promise(r => setTimeout(r, 40)); // a tela continua fluida
+    }
+    if (placas.length) toast('Pátio e Rua atualizados ✓');
+  } catch (e) {
+    console.error('Atualização forçada na abertura:', e);
+  }
+  return true;
+}
+
+function iniciarAtualizacaoNaAbertura() {
+  _statusAberturaFeito = false;
+  _aberturaTentativas = 0;
+  clearInterval(_aberturaTimer);
+  _aberturaTimer = setInterval(async () => {
+    _aberturaTentativas++;
+    if (_statusAberturaFeito || _aberturaTentativas > 60) { clearInterval(_aberturaTimer); return; }
+    const feito = await atualizarStatusNaAbertura(_aberturaTentativas > 12);
+    if (feito) clearInterval(_aberturaTimer);
+  }, 1500);
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { _ocultoDesde = Date.now(); return; }
+  if (_ocultoDesde && Date.now() - _ocultoDesde > 60000) iniciarAtualizacaoNaAbertura(); // voltou depois de >1 min
+});
+iniciarAtualizacaoNaAbertura(); // ao abrir o app
 
 // Confirma a saída de um caminhão em Stand By com o horário atual
 async function confirmarSaidaStandBy(id) {
