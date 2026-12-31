@@ -1424,15 +1424,21 @@ async function assumirTurno(nome) {
   const sid = gerarSid();
   const dados = { nome, inicio: Date.now(), sid };
   localStorage.setItem('meu_turno_sid', sid);
+  _estavaLogado = false;
+  _turnoAtual = dados; // mostra o login na hora
+  atualizarTurnoBar();
+  toast('Turno iniciado — ' + nome);
   try {
     const outro = await window._assumirTurno(dados);
     _turnoAtual = outro || dados;
     if (outro) localStorage.removeItem('meu_turno_sid');
     _estavaLogado = !outro;
     atualizarTurnoBar();
-    toast(outro ? 'Já existe um turno ativo: ' + outro.nome : 'Turno iniciado — ' + nome);
+    if (outro) toast('Já existe um turno ativo: ' + outro.nome);
   } catch (e) {
     localStorage.removeItem('meu_turno_sid');
+    _turnoAtual = null;
+    atualizarTurnoBar();
     console.error('Erro ao iniciar turno:', e);
     avisarErroTurno(e);
   }
@@ -1633,15 +1639,20 @@ function fazerLogoutTurno() {
     if (!p || senha !== p.senha) { senhaErrada('Senha incorreta!', conferir); return; }
     document.getElementById('turno-ativo-overlay').classList.remove('open');
     const sid = localStorage.getItem('meu_turno_sid');
+    const anterior = _turnoAtual;
+    _estavaLogado = false;
+    localStorage.removeItem('meu_turno_sid');
+    _turnoAtual = null; // mostra o logout na hora
+    fecharPainel();
+    atualizarTurnoBar();
+    toast('Turno finalizado');
     try {
-      _estavaLogado = false;
       await window._encerrarTurno(sid);
-      localStorage.removeItem('meu_turno_sid');
-      _turnoAtual = null;
-      atualizarTurnoBar();
-      toast('Turno finalizado');
     } catch(e) {
-      _estavaLogado = euEstouLogado();
+      localStorage.setItem('meu_turno_sid', sid);
+      _turnoAtual = anterior;
+      _estavaLogado = true;
+      atualizarTurnoBar();
       console.error('Erro ao finalizar turno:', e);
       avisarErroTurno(e);
     }
@@ -1684,8 +1695,8 @@ function abrirEncerrarTurnoRemoto() {
 // ── Gerenciar Porteiros ────────────────────────────────
 function abrirGerenciarPorteiros() {
   document.getElementById('login-overlay').classList.remove('open');
-  pedirSenha('Gerenciar Porteiros', 'Área restrita — digite a senha mestra para acessar', async function(senha) {
-    if (!(await ehSenhaMestra(senha))) { toast('Senha mestra incorreta!'); return; }
+  pedirSenha('Gerenciar Porteiros', 'Área restrita — digite a senha mestra para acessar', async function conferir(senha) {
+    if (!(await ehSenhaMestra(senha))) { senhaErrada('Senha mestra incorreta!', conferir); return; }
     renderPorteirosLista();
     document.getElementById('porteiros-overlay').classList.add('open');
   }, true); // teclado alfanumérico — a senha mestra tem letras e símbolos
@@ -2924,7 +2935,7 @@ function pedirSenhaPlacaNaoCadastrada(cavalo, aoAprovar) {
   pedirSenha(
     'Confirmar placa não cadastrada',
     'Digite a senha ' + (t ? 'de ' + t.nome + ' ' : '') + '(ou a senha mestra) para registrar a placa ' + cavalo.toUpperCase() + ' mesmo sem cadastro',
-    async function(senha) {
+    async function conferir(senha) {
       const ok = (p && senha === p.senha) || await ehSenhaMestra(senha);
       if (!ok) {
         toast('Senha incorreta — tente novamente');
@@ -2957,7 +2968,7 @@ async function finalizarAddReg(reg, cavaloDigitado) {
   salvar();
   resetForm();
   toast('Registro adicionado! ✓');
-  await salvarReg(reg);
+  salvarReg(reg);
 
   // Se a placa do cavalo não estiver no banco de dados, oferece cadastrá-la
   if (cavaloDigitado && !cavaloExisteNoBanco(cavaloDigitado)) {
@@ -3097,8 +3108,9 @@ function _cancelarConfirmDel() {
 
 function _confirmarDelComSenha() {
   document.getElementById('confirm-del-overlay').classList.remove('open');
-  pedirSenha('Digite a senha', 'Informe a senha para confirmar a exclusão', async function(senha) {
-    if (senha !== '2026') { toast('Senha incorreta!'); return; }
+  const porteiro = getPorteiros().find(x => x.nome === getTurno()?.nome);
+  pedirSenha('Digite a senha', 'Informe a senha do porteiro logado para excluir', async function conferir(senha) {
+    if (!porteiro || senha !== porteiro.senha) { senhaErrada('Senha incorreta!', conferir); return; }
     const idDel = _delId;
     const regRemovido = regs.find(x => x.id === idDel) || buscarRegistroEmCaches(idDel);
     regs = regs.filter(x => x.id !== idDel);
@@ -3118,8 +3130,8 @@ function editReg(id, campoFoco) {
   if (!euEstouLogado()) { turnoAtivo() ? toast('Turno ativo em outro dispositivo — ' + getTurno().nome) : (toast('Faça login para iniciar o turno'), abrirLoginTurno()); return; }
   const t = getTurno();
   const p = getPorteiros().find(x => x.nome === t.nome);
-  pedirSenha('Editar registro', 'Digite a senha de ' + t.nome + ' para editar', function(senha) {
-    if (!p || senha !== p.senha) { toast('Senha incorreta!'); return; }
+  pedirSenha('Editar registro', 'Digite a senha de ' + t.nome + ' para editar', function conferir(senha) {
+    if (!p || senha !== p.senha) { senhaErrada('Senha incorreta!', conferir); return; }
     _editRegInterno(id, campoFoco);
   });
 }
@@ -3159,8 +3171,8 @@ function abrirEdicaoDoHistorico(id) {
   if (!euEstouLogado()) { turnoAtivo() ? toast('Turno ativo em outro dispositivo — ' + getTurno().nome) : (toast('Faça login para iniciar o turno'), abrirLoginTurno()); return; }
   const t = getTurno();
   const p = getPorteiros().find(x => x.nome === t.nome);
-  pedirSenha('Editar registro', 'Digite a senha de ' + t.nome + ' para editar', function(senha) {
-    if (!p || senha !== p.senha) { toast('Senha incorreta!'); return; }
+  pedirSenha('Editar registro', 'Digite a senha de ' + t.nome + ' para editar', function conferir(senha) {
+    if (!p || senha !== p.senha) { senhaErrada('Senha incorreta!', conferir); return; }
     showTab('lista');
     setTimeout(() => _editRegInterno(id), 100);
   });
@@ -3298,8 +3310,9 @@ async function salvarEdicao() {
   fecharModal(); toast('Atualizado!');
   if (document.getElementById('lista')) renderLista();
   if (document.getElementById('historico-body')) renderHistorico();
-  await salvarReg(regAtualizado);
-  if (_cavAntigo && _cavAntigo !== cav.toUpperCase()) confirmarEstadoDoCavalo(_cavAntigo); // placa corrigida: confirma a antiga pela internet
+  salvarReg(regAtualizado).then(() => {
+    if (_cavAntigo && _cavAntigo !== cav.toUpperCase()) confirmarEstadoDoCavalo(_cavAntigo);
+  });
 
   // Se a placa do cavalo não estiver no banco de dados, oferece cadastrá-la
   if (cav && !cavaloExisteNoBanco(cav)) {
@@ -3825,8 +3838,8 @@ function solicitarSenhaExportar() {
   pedirSenha(
     'Área restrita',
     'Acesso permitido somente com senha mestra. Digite a senha mestra para exportar os registros.',
-    async function(senha) {
-      if (!(await ehSenhaMestra(senha))) { toast('Senha mestra incorreta!'); return; }
+    async function conferir(senha) {
+      if (!(await ehSenhaMestra(senha))) { senhaErrada('Senha mestra incorreta!', conferir); return; }
       document.getElementById('export-data-de').value = '';
       document.getElementById('export-data-ate').value = '';
       document.getElementById('export-periodo-overlay').classList.add('open');
@@ -3839,8 +3852,8 @@ function solicitarSenhaBackup() {
   pedirSenha(
     'Área restrita',
     'Acesso permitido somente com senha mestra. Digite a senha mestra para fazer backup.',
-    async function(senha) {
-      if (!(await ehSenhaMestra(senha))) { toast('Senha mestra incorreta!'); return; }
+    async function conferir(senha) {
+      if (!(await ehSenhaMestra(senha))) { senhaErrada('Senha mestra incorreta!', conferir); return; }
       fazerBackup();
     },
     true // teclado alfanumérico — a senha mestra tem letras e símbolos
@@ -4010,6 +4023,7 @@ function abrirAjustePatio() {
 }
 
 function confirmarAjustePatio(tipo) {
+  if (!euEstouLogado()) { toast('Ação restrita ao aparelho logado no turno'); return; }
   const cavalo = document.getElementById('ajp-cavalo').value.trim().toUpperCase();
   const motivo = document.getElementById('ajp-motivo').value.trim();
   if (!cavalo) { toast('Informe a placa do cavalo'); return; }
@@ -4021,8 +4035,8 @@ function confirmarAjustePatio(tipo) {
   const p = porteiros.find(x => x.nome === t.nome);
 
   const acaoTexto = tipo === 'incluir' ? 'incluir' : 'retirar';
-  pedirSenha('Ajuste manual do pátio', 'Digite a senha de ' + t.nome + ' para ' + acaoTexto + ' o cavalo ' + cavalo, function(senha) {
-    if (!p || senha !== p.senha) { toast('Senha incorreta!'); return; }
+  pedirSenha('Ajuste manual do pátio', 'Digite a senha de ' + t.nome + ' para ' + acaoTexto + ' o cavalo ' + cavalo, function conferir(senha) {
+    if (!p || senha !== p.senha) { senhaErrada('Senha incorreta!', conferir); return; }
     salvarAjustePatio({
       cavalo,
       tipo,
@@ -4041,6 +4055,7 @@ function confirmarAjustePatio(tipo) {
 // pedirConfirmacaoSenha=true -> ação isolada, exige senha própria (ex: botão manual no banco)
 // pedirConfirmacaoSenha=false -> ação já autenticada por outra etapa (ex: ajuste de retirada do pátio)
 async function removerCavaloDoBanco(cavalo, pedirConfirmacaoSenha = true) {
+  if (!euEstouLogado()) { toast('Ação restrita ao aparelho logado no turno'); return; }
   const key = (cavalo || '').trim().toUpperCase();
   if (!key || !cavaloExisteNoBanco(key)) return;
 
@@ -4065,8 +4080,8 @@ async function removerCavaloDoBanco(cavalo, pedirConfirmacaoSenha = true) {
   if (!t) { toast('Nenhum porteiro logado — faça login primeiro'); abrirLoginTurno(); return; }
   const porteiros = getPorteiros();
   const p = porteiros.find(x => x.nome === t.nome);
-  pedirSenha('Remover placa', 'Digite a senha de ' + t.nome + ' para remover ' + key + ' do banco de dados', async function(senha) {
-    if (!p || senha !== p.senha) { toast('Senha incorreta!'); return; }
+  pedirSenha('Remover placa', 'Digite a senha de ' + t.nome + ' para remover ' + key + ' do banco de dados', async function conferir(senha) {
+    if (!p || senha !== p.senha) { senhaErrada('Senha incorreta!', conferir); return; }
     await executar();
   });
 }
@@ -4118,12 +4133,13 @@ function renderListaAjustes() {
 }
 
 function removerAjustePatio(cavalo) {
+  if (!euEstouLogado()) { toast('Ação restrita ao aparelho logado no turno'); return; }
   const t = getTurno();
   if (!t) { toast('Nenhum porteiro logado — faça login primeiro'); abrirLoginTurno(); return; }
   const porteiros = getPorteiros();
   const p = porteiros.find(x => x.nome === t.nome);
-  pedirSenha('Remover ajuste', 'Digite a senha de ' + t.nome + ' para restaurar o cálculo automático de ' + cavalo, async function(senha) {
-    if (!p || senha !== p.senha) { toast('Senha incorreta!'); return; }
+  pedirSenha('Remover ajuste', 'Digite a senha de ' + t.nome + ' para restaurar o cálculo automático de ' + cavalo, async function conferir(senha) {
+    if (!p || senha !== p.senha) { senhaErrada('Senha incorreta!', conferir); return; }
     try {
       if (window._fbReady) {
         await window._deleteDoc(window._doc('ajustesPatio', cavalo));
@@ -4179,6 +4195,7 @@ function cavaloExisteNoBanco(cavalo) {
 // frota). O histórico de entradas/saídas dessa placa NÃO é apagado — apenas
 // deixa de ser exibida como um cavalo ativo no pátio/rua.
 function excluirPlacaBanco(cavalo) {
+  if (!euEstouLogado()) { toast('Ação restrita ao aparelho logado no turno'); return; }
   const key = (cavalo || '').trim().toUpperCase();
   if (!key) return;
 
@@ -4188,8 +4205,8 @@ function excluirPlacaBanco(cavalo) {
     (sim) => {
       if (!sim) return;
 
-      pedirSenha('Excluir placa', 'Ação restrita — digite a senha mestra para confirmar a exclusão de ' + key, async function(senha) {
-        if (!(await ehSenhaMestra(senha))) { toast('Senha mestra incorreta!'); return; }
+      pedirSenha('Excluir placa', 'Ação restrita — digite a senha mestra para confirmar a exclusão de ' + key, async function conferir(senha) {
+        if (!(await ehSenhaMestra(senha))) { senhaErrada('Senha mestra incorreta!', conferir); return; }
         try {
           // 1) Remove do banco de placas cadastradas
           if (window._fbReady) {
@@ -4286,6 +4303,7 @@ function renderBancoCavalos() {
 // adicionarAoPatio: true quando cadastrado manualmente (caminhão novo, sem passar pela portaria)
 //                    false quando originado de um registro real de entrada/saída (já reflete sozinho no pátio/rua)
 function cadastrarCavaloComSenha(cavalo, aposCadastrar, adicionarAoPatio = true) {
+  if (!euEstouLogado()) { toast('Ação restrita ao aparelho logado no turno'); return; }
   const key = cavalo.trim().toUpperCase();
   if (!key) { toast('Informe a placa do cavalo'); return; }
   if (cavaloExisteNoBanco(key)) { toast('Placa já cadastrada no banco de dados'); return; }
@@ -4295,9 +4313,9 @@ function cadastrarCavaloComSenha(cavalo, aposCadastrar, adicionarAoPatio = true)
   const porteiros = getPorteiros();
   const p = porteiros.find(x => x.nome === t.nome);
 
-  pedirSenha('Cadastrar placa', 'Digite a senha de ' + t.nome + ' (ou a senha mestra) para cadastrar ' + key + ' no banco de dados', async function(senha) {
+  pedirSenha('Cadastrar placa', 'Digite a senha de ' + t.nome + ' (ou a senha mestra) para cadastrar ' + key + ' no banco de dados', async function conferir(senha) {
     const senhaOk = (p && senha === p.senha) || await ehSenhaMestra(senha);
-    if (!senhaOk) { toast('Senha incorreta!'); return; }
+    if (!senhaOk) { senhaErrada('Senha incorreta!', conferir); return; }
     try {
       const registro = { cavalo: key, dataCadastro: hoje(), porteiro: t.nome };
       if (window._fbReady) {
@@ -4332,6 +4350,7 @@ function cadastrarCavaloComSenha(cavalo, aposCadastrar, adicionarAoPatio = true)
 }
 
 function cadastrarCavaloBanco() {
+  if (!euEstouLogado()) { toast('Ação restrita ao aparelho logado no turno'); return; }
   const inp = document.getElementById('banco-cavalo-novo');
   cadastrarCavaloComSenha(inp.value, () => { inp.value = ''; });
 }
@@ -4367,8 +4386,8 @@ function alterarStatusPatio(cavalo, situacaoAtual) {
   pedirSenha(
     'Alterar status',
     'Digite a senha de ' + t.nome + ' para mudar ' + cavalo + ' para ' + (novoStatus === 'carregado' ? 'Carregado' : 'Vazio'),
-    async function(senha) {
-      if (!p || senha !== p.senha) { toast('Senha incorreta!'); return; }
+    async function conferir(senha) {
+      if (!p || senha !== p.senha) { senhaErrada('Senha incorreta!', conferir); return; }
       try {
         const key = cavalo.toUpperCase();
         const registro = { cavalo: key, situacao: novoStatus, data: hoje(), hora: horaAgora(), porteiro: t.nome };
@@ -4772,7 +4791,7 @@ async function confirmarSaidaStandBy(id) {
     }
   }
   if (!regBase) { toast('Registro não encontrado'); return; }
-  const regAtualizado = { ...regBase, saida: horaAgora(), standBy: false };
+  const regAtualizado = { ...regBase, data: hoje(), saida: horaAgora(), standBy: false };
   if (idx !== -1) { regs[idx] = regAtualizado; salvar(); }
   renderLista();
   renderRua();
@@ -5040,186 +5059,61 @@ atualizarTurnoBar();
 (function () {
   const SELETOR_OVERLAYS = '.modal-overlay, .painel-overlay';
 
-  // ── Log físico de navegação ─────────────────────────────────────────
-  // Em vez de tentar manter a pilha lógica em sincronia com a contagem
-  // exata de entradas do histórico do navegador (o que exigia chamar
-  // history.back() para "desfazer" pushes — uma operação ASSÍNCRONA que
-  // podia se cruzar com um pushState SÍNCRONO logo em seguida, ex: fechar
-  // um diálogo de confirmação e abrir na sequência um pedido de senha,
-  // no mesmo clique), este log só CRESCE (nunca removemos itens dele).
-  // Fechar algo programaticamente apenas marca o item como "fechado"
-  // (fantasma) — o nível físico correspondente do histórico é consumido
-  // silenciosamente (sem ação visual) na próxima vez que o usuário
-  // realmente apertar voltar/Esc. Isso elimina qualquer mistura de
-  // chamadas síncronas/assíncronas ao histórico.
-  let pilhaFisica = [];
-  let processandoPopstate = false;
+  // O histórico tem exatamente um nível por tela aberta. Ao fechar uma tela
+  // por botão, o nível é devolvido na hora; na tela inicial não sobra nenhum.
+  let pilha = [];        // telas abertas, na ordem
+  let niveis = 0;        // níveis criados no histórico
+  let ajustando = false; // history.go() feito pelo próprio app
+  let timer = null;
 
-  function profundidadeAtual() { return pilhaFisica.length + 1; } // 1 = tela inicial
-
-  function itemAbertoTopo() {
-    for (let i = pilhaFisica.length - 1; i >= 0; i--) {
-      if (!pilhaFisica[i].fechado) return pilhaFisica[i];
-    }
-    return null; // nada aberto = estamos na tela inicial
+  function sincronizar() {
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      if (ajustando) return;
+      while (niveis < pilha.length) history.pushState({ n: ++niveis }, '');
+      if (niveis > pilha.length) { ajustando = true; history.go(pilha.length - niveis); }
+    }, 30);
   }
-
-  // Empilha um novo item — mas, se o nível físico do TOPO atual já estiver
-  // "fechado" (fantasma, sem nada de visível ali), REAPROVEITA esse mesmo
-  // nível (replaceState) em vez de criar um novo (pushState). Sem isso, uma
-  // sessão longa de uso (abrir/fechar telas repetidamente) faria o histórico
-  // físico crescer sem limite, exigindo dezenas de toques em voltar parado
-  // na tela inicial só para esvaziar fantasmas acumulados antes de fechar.
-  function empilhar(item) {
-    const topoFisico = pilhaFisica[pilhaFisica.length - 1];
-    if (topoFisico && topoFisico.fechado) {
-      pilhaFisica[pilhaFisica.length - 1] = item;
-      history.replaceState({ profundidade: profundidadeAtual() }, '');
-    } else {
-      pilhaFisica.push(item);
-      history.pushState({ profundidade: profundidadeAtual() }, '');
-    }
-  }
-
-  function aberto(el) { return el.classList.contains('open'); }
+  function incluir(id) { if (!pilha.includes(id)) pilha.push(id); sincronizar(); }
+  function retirar(id) { pilha = pilha.filter(x => x !== id); sincronizar(); }
 
   function observarOverlays() {
     document.querySelectorAll(SELETOR_OVERLAYS).forEach(function (el) {
       if (!el.id) return;
-      new MutationObserver(function (muts) {
-        if (processandoPopstate) return; // essa mudança já foi originada pelo próprio popstate
-        muts.forEach(function (m) {
-          if (m.attributeName !== 'class') return;
-          const estaAberto = aberto(el);
-          if (estaAberto) {
-            const jaAberto = pilhaFisica.some(function (e) { return e.tipo === 'overlay' && e.id === el.id && !e.fechado; });
-            if (jaAberto) return;
-            empilhar({ tipo: 'overlay', id: el.id, fechado: false });
-          } else {
-            for (let i = pilhaFisica.length - 1; i >= 0; i--) {
-              if (pilhaFisica[i].tipo === 'overlay' && pilhaFisica[i].id === el.id && !pilhaFisica[i].fechado) {
-                pilhaFisica[i].fechado = true;
-                break;
-              }
-            }
-          }
-        });
+      new MutationObserver(function () {
+        if (el.classList.contains('open')) incluir(el.id); else retirar(el.id);
       }).observe(el, { attributes: true, attributeFilter: ['class'] });
     });
   }
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', observarOverlays);
-  } else {
-    observarOverlays();
-  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', observarOverlays);
+  else observarOverlays();
 
-  // Envolve showTab para registrar troca de abas no histórico de navegação.
-  // Abas são "irmãs" (Registrar / Registros / Histórico) — sair da tela
-  // inicial empilha UM único nível "fora do início"; alternar entre as
-  // outras abas não empilha mais nada, para que baste UM toque em
-  // voltar/Esc, de qualquer aba, para retornar direto à tela inicial.
   const _showTabOriginal = window.showTab;
-  if (typeof _showTabOriginal === 'function') {
-    window.showTab = function (t, opts) {
-      const vindoDaNavegacao = opts && opts._voltar;
-      _showTabOriginal(t);
-      const ficouAtiva = document.getElementById('tab-' + t)?.classList.contains('active');
-      if (!ficouAtiva) return; // acesso bloqueado — não mexe no histórico
-      if (vindoDaNavegacao) return; // já sincronizado pelo popstate
-
-      const topoAberto = itemAbertoTopo();
-      const estavaForaDoInicio = topoAberto && topoAberto.tipo === 'tab';
-
-      if (t === 'registrar') {
-        // Voltou para a tela inicial por um clique normal na aba — marca o
-        // nível "fora do início" como fechado (fantasma); o nível físico
-        // correspondente é consumido em silêncio no próximo voltar real.
-        if (estavaForaDoInicio) topoAberto.fechado = true;
-        return;
-      }
-
-      if (estavaForaDoInicio) {
-        // Já estava em Registros/Histórico — só troca qual aba deve ser
-        // restaurada ao voltar, sem empilhar (nem consumir) nenhum nível.
-        topoAberto.id = t;
-      } else {
-        // Primeira saída da tela inicial — empilha o único nível "fora do início".
-        empilhar({ tipo: 'tab', id: t, fechado: false });
-      }
-    };
-  }
+  window.showTab = function (t) {
+    _showTabOriginal(t);
+    if (!document.getElementById('tab-' + t)?.classList.contains('active')) return;
+    if (t === 'registrar') retirar('aba'); else incluir('aba');
+  };
 
   window.addEventListener('popstate', function (e) {
-    processandoPopstate = true;
-    const profundidadeAlvo = (e.state && e.state.profundidade) || 1;
-    let algumaAcaoVisivel = false;
-    let formularioTratado = false;
-    while (profundidadeAtual() > profundidadeAlvo) {
-      const item = pilhaFisica.pop();
-
-      if (item.fechado) continue; // já tratado programaticamente — só consome o nível físico, sem ação visual
-
-      algumaAcaoVisivel = true;
-
-      if (item.tipo === 'overlay') {
-        // Caso especial: o painel de registro (formulário de várias etapas)
-        // não deve fechar de uma vez com o botão voltar — cada toque deve
-        // voltar um passo do formulário, só fechando de fato no 1º passo.
-        if (item.id === 'painel-overlay' && typeof stepAtual !== 'undefined' && stepAtual > 1 && typeof voltarStep === 'function') {
-          voltarStep();
-          // O formulário continua aberto — repõe o nível físico consumido.
-          pilhaFisica.push(item);
-          history.pushState({ profundidade: profundidadeAtual() }, '');
-          formularioTratado = true;
-          break;
-        }
-        const el = document.getElementById(item.id);
-        if (el) el.classList.remove('open');
-      } else if (item.tipo === 'tab') {
-        const proximo = itemAbertoTopo();
-        if (proximo && proximo.tipo === 'tab') {
-          (window.showTab)(proximo.id, { _voltar: true });
-        } else {
-          (window.showTab)('registrar', { _voltar: true });
-        }
-      }
+    niveis = (e.state && e.state.n) || 0;
+    if (ajustando) { ajustando = false; sincronizar(); return; }
+    while (pilha.length > niveis) {
+      const id = pilha[pilha.length - 1];
+      // formulário de registro: voltar retorna um passo
+      if (id === 'painel-overlay' && typeof stepAtual !== 'undefined' && stepAtual > 1) { voltarStep(); break; }
+      pilha.pop();
+      if (id === 'aba') _showTabOriginal('registrar');
+      else document.getElementById(id)?.classList.remove('open');
     }
-
-    // Garantia extra: a tela inicial (Registrar) deve ser sempre a última
-    // exibida antes do app fechar. Se por algum motivo a pilha já estiver
-    // na base mas a aba inicial não estiver visível, força a exibição dela
-    // e reforça o nível no histórico, deixando o fechamento apenas para o
-    // próximo toque.
-    if (!itemAbertoTopo()) {
-      const tabRegistrarAtiva = document.getElementById('tab-registrar')?.classList.contains('active');
-      if (!tabRegistrarAtiva) {
-        pilhaFisica = [];
-        (window.showTab)('registrar', { _voltar: true });
-        history.replaceState({ profundidade: 1 }, '');
-        algumaAcaoVisivel = true;
-      }
-    }
-
-    processandoPopstate = false;
-
-    // Se este toque em voltar não produziu NENHUMA mudança visível (só
-    // consumiu níveis "fantasma" de telas já fechadas anteriormente, sem
-    // nunca ter chamado history.back() na hora) e ainda não chegamos à
-    // tela inicial, continua automaticamente. Assim, um ÚNICO toque do
-    // usuário atravessa qualquer quantidade de fantasmas acumulados de
-    // uma vez, em vez de exigir um toque para cada um — o app nunca fica
-    // "parado" precisando de vários cliques na tela inicial para fechar.
-    if (!formularioTratado && !algumaAcaoVisivel && profundidadeAtual() > 1) {
-      history.back();
-    }
+    sincronizar();
   });
 
-  // Marca o estado inicial no histórico
-  history.replaceState({ profundidade: 1 }, '');
+  history.replaceState({ n: 0 }, '');
 
   // Esc no computador = mesmo comportamento do botão voltar do celular
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') history.back();
+    if (e.key === 'Escape' && pilha.length) history.back();
   });
 })();
 </script>
