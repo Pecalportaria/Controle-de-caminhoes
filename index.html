@@ -24,7 +24,7 @@
 <noscript><link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, query, orderBy, where, limit, getDocs, getDoc, enableIndexedDbPersistence } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, query, orderBy, where, limit, getDocs, getDoc, enableIndexedDbPersistence, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 (async function() {
   try {
@@ -76,6 +76,21 @@ import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, query, or
       return deleteDoc(ref, ...args);
     };
     window._onSnapshot = onSnapshot;
+    const turnoRef = () => doc(db, 'config', 'turno');
+    // Devolve null se assumiu o turno, ou os dados do turno que já está ativo
+    window._assumirTurno = (dados) => runTransaction(db, async (tx) => {
+      const s = await tx.get(turnoRef());
+      if (s.exists() && s.data().nome) return s.data();
+      tx.set(turnoRef(), dados);
+      return null;
+    });
+    // Sem sid = encerramento remoto; com sid = só encerra o próprio turno
+    window._encerrarTurno = (sid) => runTransaction(db, async (tx) => {
+      const s = await tx.get(turnoRef());
+      if (sid && (!s.exists() || s.data().sid !== sid)) return false;
+      tx.set(turnoRef(), { nome: '', inicio: 0, sid: '' });
+      return true;
+    });
     window._query = query;
     window._orderBy = orderBy;
     window._where = where;
@@ -392,10 +407,12 @@ body.kb-aberto .acesso-restrito-box{padding-bottom:var(--kb-h,340px)}
 
 <div class="header">
   <div class="header-top">
-    <span class="header-title">TransPecal</span>
-    <div style="display:flex;align-items:center;gap:8px">
-      <button id="tour-help-btn" class="tour-pilula" onclick="iniciarTour()" aria-label="Tour guiado — como usar o app"><span class="tp-i">?</span>TOUR</button>
+    <div style="display:flex;align-items:center;gap:10px">
+      <span class="header-title">TransPecal</span>
       <span class="header-badge" id="ano-badge">2026</span>
+    </div>
+    <div style="display:flex;align-items:center">
+      <button id="tour-help-btn" class="tour-pilula" onclick="iniciarTour()" aria-label="Tour guiado — como usar o app"><span class="tp-i">?</span>TOUR</button>
     </div>
   </div>
   <div class="header-sub">Controle de entrada e saída de caminhões</div>
@@ -512,7 +529,7 @@ body.kb-aberto .acesso-restrito-box{padding-bottom:var(--kb-h,340px)}
     <div class="painel-header">
       <div class="painel-campo" id="painel-campo">Placa do Cavalo</div>
       <div style="display:flex;align-items:center;gap:8px">
-        <button class="painel-fechar" onclick="abrirAjudaRegistro()" aria-label="Ajuda deste campo" style="font-size:14px;font-weight:800;border:1px solid #1565C0;border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;color:#90CAF9;background:#1565C040">?</button>
+        <button class="painel-fechar" onclick="abrirAjudaRegistro()" aria-label="Ajuda deste campo" style="margin-right:28px;font-size:14px;font-weight:800;border:1px solid #1565C0;border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;color:#90CAF9;background:#1565C040">?</button>
         <button class="painel-fechar" onclick="fecharPainel()">✕</button>
       </div>
     </div>
@@ -1389,7 +1406,50 @@ function carregarTurno() {
     }
     _turnoCarregado = true;
     atualizarTurnoBar();
+    conferirPerdaDeTurno();
   });
+}
+
+let _estavaLogado = false;
+function conferirPerdaDeTurno() {
+  const logado = euEstouLogado();
+  if (_estavaLogado && !logado) {
+    localStorage.removeItem('meu_turno_sid');
+    fecharPainel();
+    fecharModal();
+    ['revisao-overlay','turno-ativo-overlay'].forEach(id => document.getElementById(id)?.classList.remove('open'));
+    toast('Turno encerrado neste aparelho');
+    atualizarTurnoBar();
+  }
+  _estavaLogado = logado;
+}
+
+async function assumirTurno(nome) {
+  const sid = gerarSid();
+  const dados = { nome, inicio: Date.now(), sid };
+  localStorage.setItem('meu_turno_sid', sid);
+  try {
+    const outro = await window._assumirTurno(dados);
+    _turnoAtual = outro || dados;
+    if (outro) localStorage.removeItem('meu_turno_sid');
+    _estavaLogado = !outro;
+    atualizarTurnoBar();
+    toast(outro ? 'Já existe um turno ativo: ' + outro.nome : 'Turno iniciado — ' + nome);
+  } catch (e) {
+    localStorage.removeItem('meu_turno_sid');
+    console.error('Erro ao iniciar turno:', e);
+    toast('Sem conexão — o turno não foi iniciado');
+  }
+}
+
+// Mantém a janela de senha aberta quando a senha está errada
+function senhaErrada(msg, callback) {
+  toast(msg);
+  _senhaCallback = callback;
+  const campo = document.getElementById('senha-input');
+  campo.value = '';
+  document.getElementById('senha-overlay').classList.add('open');
+  setTimeout(() => campo.focus(), 80);
 }
 
 function atualizarTurnoBar() {
@@ -1459,15 +1519,7 @@ async function confirmarSenhaLeitura() {
     sessionStorage.setItem('acesso_admin', '1');
     toast('Acesso de administrador liberado');
   } else if (porteiro && window._fbReady && _turnoCarregado && !turnoAtivo()) {
-    try {
-      const sid = gerarSid();
-      await window._setDoc(window._doc('config', 'turno'), { nome: porteiro.nome, inicio: Date.now(), sid });
-      localStorage.setItem('meu_turno_sid', sid);
-      toast('Turno iniciado — ' + porteiro.nome);
-    } catch (e) {
-      console.error('Erro ao iniciar turno:', e);
-      toast('Acesso liberado — modo somente leitura (não foi possível iniciar o turno)');
-    }
+    await assumirTurno(porteiro.nome);
   } else {
     toast('Acesso liberado — modo somente leitura');
     // Toda vez que o app abre com a senha de somente leitura, a pílula TOUR pisca
@@ -1519,6 +1571,7 @@ function abrirLoginTurno(semFoco) {
     const hh = String(d.getHours()).padStart(2,'0');
     const mm = String(d.getMinutes()).padStart(2,'0');
     document.getElementById('turno-ativo-desde').textContent = 'Turno iniciado às ' + hh + ':' + mm;
+    document.querySelector('[onclick="fazerLogoutTurno()"]').style.display = euEstouLogado() ? '' : 'none';
     document.getElementById('turno-ativo-overlay').classList.add('open');
     return;
   }
@@ -1552,35 +1605,38 @@ async function confirmarLoginTurno() {
   if (!nome) { toast('Selecione o porteiro'); return; }
   const porteiros = getPorteiros();
   const p = porteiros.find(x => x.nome === nome);
-  if (!p || senha !== p.senha) { toast('Senha incorreta!'); return; }
-
-  try {
-    const sid = gerarSid();
-    await window._setDoc(window._doc('config', 'turno'), { nome: p.nome, inicio: Date.now(), sid });
-    localStorage.setItem('meu_turno_sid', sid); // registrar neste dispositivo o ID desta sessão de login
-    document.getElementById('login-overlay').classList.remove('open');
-    toast('Turno iniciado — ' + p.nome);
-  } catch(e) {
-    console.error('Erro ao iniciar turno:', e);
-    toast('Erro ao conectar — tente novamente');
+  if (!p || senha !== p.senha) {
+    toast('Senha incorreta!');
+    const campo = document.getElementById('login-senha');
+    campo.value = '';
+    setTimeout(() => campo.focus(), 80);
+    return;
   }
+  document.getElementById('login-overlay').classList.remove('open');
+  document.activeElement?.blur();
+  await assumirTurno(p.nome);
 }
 
 function fazerLogoutTurno() {
   const t = getTurno();
   if (!t) return;
-  const porteiros = getPorteiros();
-  const p = porteiros.find(x => x.nome === t.nome);
-  pedirSenha('Finalizar turno', 'Digite a senha de ' + t.nome + ' para sair', async function(senha) {
-    if (!p || senha !== p.senha) { toast('Senha incorreta!'); return; }
+  if (!euEstouLogado()) { toast('Só o aparelho logado pode finalizar este turno'); return; }
+  const p = getPorteiros().find(x => x.nome === t.nome);
+  pedirSenha('Finalizar turno', 'Digite a senha de ' + t.nome + ' para sair', async function conferir(senha) {
+    if (!p || senha !== p.senha) { senhaErrada('Senha incorreta!', conferir); return; }
+    document.getElementById('turno-ativo-overlay').classList.remove('open');
+    const sid = localStorage.getItem('meu_turno_sid');
     try {
-      await window._setDoc(window._doc('config', 'turno'), { nome: '', inicio: 0, sid: '' });
+      _estavaLogado = false;
+      await window._encerrarTurno(sid);
       localStorage.removeItem('meu_turno_sid');
-      document.getElementById('turno-ativo-overlay').classList.remove('open');
+      _turnoAtual = null;
+      atualizarTurnoBar();
       toast('Turno finalizado');
     } catch(e) {
+      _estavaLogado = euEstouLogado();
       console.error('Erro ao finalizar turno:', e);
-      toast('Erro ao conectar — tente novamente');
+      toast('Sem conexão — o turno continua ativo');
     }
   });
 }
@@ -1599,17 +1655,19 @@ function abrirEncerrarTurnoRemoto() {
   pedirSenha(
     'Área restrita',
     'Acesso permitido somente com senha mestra. Turno ativo agora: ' + nomeAtual + '. Digite a senha mestra para encerrar (uso em caso de aparelho perdido, roubado ou com defeito).',
-    async function(senha) {
-      if (!(await ehSenhaMestra(senha))) { toast('Senha mestra incorreta!'); return; }
+    async function conferir(senha) {
+      if (!(await ehSenhaMestra(senha))) { senhaErrada('Senha mestra incorreta!', conferir); return; }
       try {
-        const sidAtual = getTurno() ? getTurno().sid : null;
-        await window._setDoc(window._doc('config', 'turno'), { nome: '', inicio: 0, sid: '' });
-        // Se este aparelho por acaso for o mesmo que estava logado, limpa o registro local também
-        if (sidAtual && localStorage.getItem('meu_turno_sid') === sidAtual) localStorage.removeItem('meu_turno_sid');
+        await window._encerrarTurno(null);
+        localStorage.removeItem('meu_turno_sid');
+        _estavaLogado = false;
+        _turnoAtual = null;
+        fecharPainel();
+        atualizarTurnoBar();
         toast('Turno de ' + nomeAtual + ' encerrado remotamente');
       } catch(e) {
         console.error('Erro ao encerrar turno remotamente:', e);
-        toast('Erro ao conectar — tente novamente');
+        toast('Sem conexão — o turno NÃO foi encerrado');
       }
     },
     true // teclado alfanumérico — a senha mestra tem letras e símbolos
@@ -2822,6 +2880,7 @@ function verificarCoincidenciaMovimento(reg) {
 }
 
 async function addReg() {
+  if (!euEstouLogado()) { toast('Somente o aparelho logado pode registrar'); return; }
   const cavaloDigitado = vals.cavalo;
   const reg = {
     id: Date.now(),
@@ -3192,6 +3251,7 @@ function fecharModal() {
 }
 
 async function salvarEdicao() {
+  if (!euEstouLogado()) { toast('Somente o aparelho logado pode registrar'); return; }
   const cav=document.getElementById('e-cavalo').value.trim();
   const car=document.getElementById('e-carreta').value.trim()||'CAVALO';
   const mot=document.getElementById('e-motorista').value.trim();
@@ -3739,7 +3799,9 @@ function pedirSenha(titulo, subtitulo, callback, alfanumerico) {
 function confirmarSenha() {
   const val = document.getElementById('senha-input').value;
   document.getElementById('senha-overlay').classList.remove('open');
-  if (_senhaCallback) { _senhaCallback(val); _senhaCallback = null; }
+  const cb = _senhaCallback;
+  _senhaCallback = null; // limpa antes, para a senha errada poder reabrir
+  if (cb) cb(val);
 }
 
 function cancelarSenha() {
@@ -5197,11 +5259,8 @@ atualizarTurnoBar();
 </script>
 <script>
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.addEventListener('message', (e) => {
-    if (e.data && e.data.tipo === 'nova-versao') toast('Nova versão do app pronta — feche e abra o app para atualizar');
-  });
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
   });
 }
 </script>
