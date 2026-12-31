@@ -24,7 +24,7 @@
 <noscript><link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, query, orderBy, where, limit, getDocs, getDoc, enableIndexedDbPersistence, runTransaction, waitForPendingWrites } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, query, orderBy, where, limit, getDocs, getDoc, enableIndexedDbPersistence, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 (async function() {
   try {
@@ -78,24 +78,19 @@ import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, query, or
     window._onSnapshot = onSnapshot;
     const turnoRef = () => doc(db, 'config', 'turno');
     // Devolve null se assumiu o turno, ou os dados do turno que já está ativo
-    // Envia primeiro o que ficou na fila do aparelho, para nada antigo sobrescrever o turno novo
-    const filaEnviada = () => Promise.race([
-      waitForPendingWrites(db),
-      new Promise((_, falha) => setTimeout(() => falha({ code: 'fila-pendente', message: 'Há dados antigos aguardando envio. Espere um minuto e tente de novo.' }), 15000))
-    ]);
-    window._assumirTurno = async (dados) => (await filaEnviada(), runTransaction(db, async (tx) => {
+    window._assumirTurno = (dados) => runTransaction(db, async (tx) => {
       const s = await tx.get(turnoRef());
       if (s.exists() && s.data().nome) return s.data();
       tx.set(turnoRef(), dados);
       return null;
-    }));
+    });
     // Sem sid = encerramento remoto; com sid = só encerra o próprio turno
-    window._encerrarTurno = async (sid) => (await filaEnviada(), runTransaction(db, async (tx) => {
+    window._encerrarTurno = (sid) => runTransaction(db, async (tx) => {
       const s = await tx.get(turnoRef());
       if (sid && (!s.exists() || s.data().sid !== sid)) return false;
       tx.set(turnoRef(), { nome: '', inicio: 0, sid: '' });
       return true;
-    }));
+    });
     window._query = query;
     window._orderBy = orderBy;
     window._where = where;
@@ -4712,10 +4707,8 @@ async function atualizarStatusAutomatico(opcoes) {
   }
 }
 
-function agendarAtualizacaoStatus(atrasoMs, opcoes) {
-  clearTimeout(_autoAgendado);
-  _autoAgendado = setTimeout(() => atualizarStatusAutomatico(opcoes), atrasoMs || 0);
-}
+// Desativada: Pátio/Rua mudam só no registro do próprio caminhão
+function agendarAtualizacaoStatus(atrasoMs, opcoes) {}
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden) agendarAtualizacaoStatus(400, { forcarRede: true }); });
 window.addEventListener('focus', () => agendarAtualizacaoStatus(600));
@@ -4757,17 +4750,8 @@ async function atualizarStatusNaAbertura(semEsperarLista) {
   return true;
 }
 
-function iniciarAtualizacaoNaAbertura() {
-  _statusAberturaFeito = false;
-  _aberturaTentativas = 0;
-  clearInterval(_aberturaTimer);
-  _aberturaTimer = setInterval(async () => {
-    _aberturaTentativas++;
-    if (_statusAberturaFeito || _aberturaTentativas > 60) { clearInterval(_aberturaTimer); return; }
-    const feito = await atualizarStatusNaAbertura(_aberturaTentativas > 12);
-    if (feito) clearInterval(_aberturaTimer);
-  }, 1500);
-}
+// Desativada: Pátio/Rua mudam só no registro do próprio caminhão
+function iniciarAtualizacaoNaAbertura() {}
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { _ocultoDesde = Date.now(); return; }
   if (_ocultoDesde && Date.now() - _ocultoDesde > 60000) iniciarAtualizacaoNaAbertura(); // voltou depois de >1 min
