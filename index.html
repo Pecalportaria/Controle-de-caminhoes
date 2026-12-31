@@ -1438,8 +1438,19 @@ async function assumirTurno(nome) {
   } catch (e) {
     localStorage.removeItem('meu_turno_sid');
     console.error('Erro ao iniciar turno:', e);
-    toast('Sem conexão — o turno não foi iniciado');
+    avisarErroTurno(e);
   }
+}
+
+// Mostra o motivo real da falha e deixa o aviso na tela até tocar em OK
+function avisarErroTurno(e) {
+  const codigo = (e && (e.code || e.name)) || 'desconhecido';
+  const motivos = {
+    'permission-denied': 'As regras do Firebase bloquearam a gravação.',
+    'resource-exhausted': 'A cota do Firebase foi esgotada.',
+    'unavailable': 'O aparelho não alcançou o servidor do Firebase.'
+  };
+  alert('O turno NÃO foi alterado.\n' + (motivos[codigo] || (e && e.message) || '') + '\nCódigo: ' + codigo);
 }
 
 // Mantém a janela de senha aberta quando a senha está errada
@@ -1636,7 +1647,7 @@ function fazerLogoutTurno() {
     } catch(e) {
       _estavaLogado = euEstouLogado();
       console.error('Erro ao finalizar turno:', e);
-      toast('Sem conexão — o turno continua ativo');
+      avisarErroTurno(e);
     }
   });
 }
@@ -1667,7 +1678,7 @@ function abrirEncerrarTurnoRemoto() {
         toast('Turno de ' + nomeAtual + ' encerrado remotamente');
       } catch(e) {
         console.error('Erro ao encerrar turno remotamente:', e);
-        toast('Sem conexão — o turno NÃO foi encerrado');
+        avisarErroTurno(e);
       }
     },
     true // teclado alfanumérico — a senha mestra tem letras e símbolos
