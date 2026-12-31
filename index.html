@@ -3662,7 +3662,10 @@ async function renderHistorico() {
       el.innerHTML = '<div class="empty"><div class="empty-icon">🕘</div><p>Buscando histórico...</p></div>';
       let listaCompleta;
       try {
-        listaCompleta = await buscarHistoricoPorCampoExato(campo, valor);
+        // Até 30 dias usa o que já está no aparelho; só período antigo consulta o servidor
+        listaCompleta = ini < dataCorteLocal()
+          ? await buscarHistoricoPorCampoExato(campo, valor)
+          : regs.filter(r => (r[campo] || '').toUpperCase() === String(valor).toUpperCase());
       } catch (err) {
         console.error('Erro ao buscar histórico exato:', err);
         el.innerHTML = '<div class="empty"><div class="empty-icon">⚠️</div><p>Não foi possível buscar o histórico agora. Tente novamente.</p></div>';
