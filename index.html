@@ -520,7 +520,7 @@ body.kb-aberto .acesso-restrito-box{padding-bottom:var(--kb-h,340px)}
         </span>
       </div>
     </div>
-    <div style="font-size:10px;color:#546E7A;margin-top:5px">Sem data selecionada, mostra os últimos 30 dias</div>
+    <div style="font-size:10px;color:#546E7A;margin-top:5px">Sem data selecionada, mostra os últimos 15 dias</div>
   </div>
   <div class="lista-body" id="historico-body"></div>
 </div>
@@ -1023,7 +1023,15 @@ let _fbIniciado = false;
 // Janela "ao vivo" (dias) mantida localmente pelo listener em tempo real.
 // Datas mais antigas que isso não ficam em `regs` — o filtro de data da tela
 // principal busca essas pontualmente no Firestore (ver buscarRegistrosDoDia).
-const LIMITE_DIAS_LISTENER_GLOBAL = 30;
+const LIMITE_DIAS_LISTENER_GLOBAL = 1; // sincroniza só hoje e ontem
+const DIAS_HISTORICO = 15;
+// Logado: 15 dias (ajudam no registro). Consulta: hoje e ontem.
+let _diasAoVivo = localStorage.getItem('meu_turno_sid') ? DIAS_HISTORICO : LIMITE_DIAS_LISTENER_GLOBAL;
+let _pararRegistros = null;
+function corteHistorico() {
+  const d = new Date(Date.now() - DIAS_HISTORICO * 86400000);
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
 
 // Inicializar listener do Firestore quando Firebase estiver pronto
 function iniciarFirebase() {
@@ -1037,23 +1045,7 @@ function iniciarFirebase() {
   // o que está em aberto/recente no pátio e na rua. Datas mais antigas são
   // buscadas pontualmente quando o usuário seleciona esse dia no filtro
   // (ver renderLista / buscarRegistrosDoDia).
-  const dataCorteListener = dataCorteLocal();
-  const q = window._query(
-    window._col('registros'),
-    window._where('data', '>=', dataCorteListener),
-    window._orderBy('data','desc')
-  );
-  window._onSnapshot(q, (snap) => {
-    regs = snap.docs.map(d => { const data = d.data(); return { ...data, id: data.id || Number(d.id) }; });
-    localStorage.setItem('ctrl_v2', JSON.stringify(regs));
-    renderLista();
-    if (document.getElementById('patio-overlay')?.classList.contains('open')) renderPatio();
-    if (document.getElementById('rua-overlay')?.classList.contains('open')) renderRua();
-    if (typeof agendarAtualizacaoStatus === 'function') agendarAtualizacaoStatus(1500);
-  }, (err) => {
-    console.error('Firestore erro:', err);
-    toast('Erro de conexão — usando dados locais');
-  });
+  ouvirRegistros();
 
   // Listener em tempo real para ajustes manuais do pátio
   const q2 = window._col('ajustesPatio');
@@ -1077,22 +1069,10 @@ function iniciarFirebase() {
   // Listener em tempo real para os destinos já conhecidos (usado no autocomplete
   // e na verificação de "destino novo" — coleção pequena e sempre completa,
   // ao contrário de `regs` que só guarda os últimos 30 dias. Ver salvarDestinoConhecido().
-  const q5 = window._col('destinosConhecidos');
-  window._onSnapshot(q5, (snap) => {
-    destinosConhecidos = snap.docs.map(d => d.data().destino).filter(d => d && d.length > 0);
-  }, (err) => {
-    console.error('Firestore erro (destinosConhecidos):', err);
-  });
 
   // Listener em tempo real para os motoristas já conhecidos (mesmo princípio
   // acima — coleção pequena, usada só pro autocomplete funcionar sempre,
   // não só nos últimos 30 dias. Ver salvarMotoristaConhecido()).
-  const q6 = window._col('motoristasConhecidos');
-  window._onSnapshot(q6, (snap) => {
-    motoristasConhecidos = snap.docs.map(d => d.data().motorista).filter(m => m && m.length > 0);
-  }, (err) => {
-    console.error('Firestore erro (motoristasConhecidos):', err);
-  });
 
   // Listener em tempo real para o estado atual de cada cavalo (último evento
   // conhecido, de qualquer data) — coleção pequena, do tamanho da frota, usada
@@ -1414,6 +1394,38 @@ function carregarTurno() {
 }
 
 let _estavaLogado = false;
+function _ouvir_destinosConhecidos() {
+  const q5 = window._col('destinosConhecidos');
+  _cadastrosAtivos.push(window._onSnapshot(q5, (snap) => {
+    destinosConhecidos = snap.docs.map(d => d.data().destino).filter(d => d && d.length > 0);
+  }, (err) => {
+    console.error('Firestore erro (destinosConhecidos):', err);
+  }));
+}
+
+function _ouvir_motoristasConhecidos() {
+  const q6 = window._col('motoristasConhecidos');
+  _cadastrosAtivos.push(window._onSnapshot(q6, (snap) => {
+    motoristasConhecidos = snap.docs.map(d => d.data().motorista).filter(m => m && m.length > 0);
+  }, (err) => {
+    console.error('Firestore erro (motoristasConhecidos):', err);
+  }));
+}
+
+let _cadastrosAtivos = [];
+function sincronizarCadastros() {
+  if (!window._fbReady) return;
+  const dias = euEstouLogado() ? DIAS_HISTORICO : LIMITE_DIAS_LISTENER_GLOBAL;
+  // só troca a janela depois de saber quem está no turno
+  if (_turnoCarregado && dias !== _diasAoVivo && _pararRegistros) { _diasAoVivo = dias; ouvirRegistros(); }
+  if (euEstouLogado()) {
+    if (!_cadastrosAtivos.length) { _ouvir_destinosConhecidos(); _ouvir_motoristasConhecidos(); }
+  } else {
+    _cadastrosAtivos.forEach(parar => parar());
+    _cadastrosAtivos = [];
+  }
+}
+
 function conferirPerdaDeTurno() {
   const logado = euEstouLogado();
   if (_estavaLogado && !logado) {
@@ -1473,6 +1485,7 @@ function senhaErrada(msg, callback) {
 }
 
 function atualizarTurnoBar() {
+  sincronizarCadastros();
   if (typeof atualizarPilulaTour === 'function') atualizarPilulaTour();
   const t = getTurno();
   const info = document.getElementById('turno-info');
@@ -2068,7 +2081,10 @@ async function recalcularEstadoCavalo(cavalo) {
   try {
     delete _cacheHistoricoPorCampo['cavalo:' + cavalo]; // força buscar de novo, sem o registro apagado
     const recentes = regs.filter(r => r.cavalo && r.cavalo.toUpperCase() === key && !r.standBy);
-    const todosDoCavalo = recentes.length ? recentes : await buscarHistoricoPorCampoExato('cavalo', cavalo);
+    let todosDoCavalo = recentes;
+    if (!todosDoCavalo.length) todosDoCavalo = (await buscarRegistrosPorPeriodo(corteHistorico(), '9999'))
+      .filter(r => r.cavalo && r.cavalo.toUpperCase() === key && !r.standBy);
+    if (!todosDoCavalo.length) todosDoCavalo = await buscarHistoricoPorCampoExato('cavalo', cavalo);
     const validos = todosDoCavalo.filter(r => !r.standBy);
     if (!validos.length) {
       if (!isReadOnly()) await window._deleteDoc(window._doc('estadoCavalos', key));
@@ -3351,8 +3367,29 @@ function mostrarConsumo() {
     '\n\nCópia no aparelho: ' + (window._persistencia ? 'ATIVA' : 'DESATIVADA (cada abertura baixa tudo)'));
 }
 
+function ouvirRegistros() {
+  if (_pararRegistros) _pararRegistros();
+  const dataCorteListener = dataCorteLocal();
+  const q = window._query(
+    window._col('registros'),
+    window._where('data', '>=', dataCorteListener),
+    window._orderBy('data','desc')
+  );
+  _pararRegistros = window._onSnapshot(q, (snap) => {
+    regs = snap.docs.map(d => { const data = d.data(); return { ...data, id: data.id || Number(d.id) }; });
+    localStorage.setItem('ctrl_v2', JSON.stringify(regs));
+    renderLista();
+    if (document.getElementById('patio-overlay')?.classList.contains('open')) renderPatio();
+    if (document.getElementById('rua-overlay')?.classList.contains('open')) renderRua();
+    if (typeof agendarAtualizacaoStatus === 'function') agendarAtualizacaoStatus(1500);
+  }, (err) => {
+    console.error('Firestore erro:', err);
+    toast('Erro de conexão — usando dados locais');
+  });
+}
+
 function dataCorteLocal() {
-  const d = new Date(Date.now() - (LIMITE_DIAS_LISTENER_GLOBAL * 24 * 60 * 60 * 1000));
+  const d = new Date(Date.now() - (_diasAoVivo * 24 * 60 * 60 * 1000));
   return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
 }
 
@@ -3641,7 +3678,7 @@ const _cacheHistoricoPorPeriodo = {};
 function limitesDoPeriodo() {
   const deVal = document.getElementById('hist-data-de')?.value || '';
   const ateVal = document.getElementById('hist-data-ate')?.value || '';
-  const ini = deVal || dataCorteLocal();
+  const ini = deVal || corteHistorico();
   const fimBase = ateVal || hoje();
   const d = new Date(fimBase + 'T00:00:00');
   d.setDate(d.getDate() + 1);
@@ -3650,6 +3687,14 @@ function limitesDoPeriodo() {
 }
 
 async function buscarRegistrosPorPeriodo(ini, fimExclusivo) {
+  // período inteiro já sincronizado no aparelho: não consulta o servidor
+  if (ini >= dataCorteLocal()) return regs.filter(r => r.data >= ini && r.data < fimExclusivo);
+  const guardados = await _buscarPeriodoNoServidor(ini, fimExclusivo);
+  const corte = dataCorteLocal();
+  return guardados.filter(r => r.data < corte)
+    .concat(regs.filter(r => r.data >= corte && r.data >= ini && r.data < fimExclusivo));
+}
+async function _buscarPeriodoNoServidor(ini, fimExclusivo) {
   const chave = ini + '_' + fimExclusivo;
   if (_cacheHistoricoPorPeriodo[chave]) return _cacheHistoricoPorPeriodo[chave];
   const qPeriodo = window._query(
@@ -3691,9 +3736,9 @@ async function renderHistorico() {
       let listaCompleta;
       try {
         // Até 30 dias usa o que já está no aparelho; só período antigo consulta o servidor
-        listaCompleta = ini < dataCorteLocal()
+        listaCompleta = ini < corteHistorico()
           ? await buscarHistoricoPorCampoExato(campo, valor)
-          : regs.filter(r => (r[campo] || '').toUpperCase() === String(valor).toUpperCase());
+          : (await buscarRegistrosPorPeriodo(ini, fimExclusivo)).filter(r => (r[campo] || '').toUpperCase() === String(valor).toUpperCase());
       } catch (err) {
         console.error('Erro ao buscar histórico exato:', err);
         el.innerHTML = '<div class="empty"><div class="empty-icon">⚠️</div><p>Não foi possível buscar o histórico agora. Tente novamente.</p></div>';
@@ -3963,7 +4008,7 @@ function calcularPatio() {
     const dtEntrada = reg.data + (reg.entrada || '');
 
     // Verificar se essa carreta saiu com outro cavalo depois da entrada deste
-    const carretaSaiuComOutro = regs.some(r =>
+    const carretaSaiuComOutro = [...regs, ...Object.values(estadoCavalosAtual)].some(r =>
       r.cavalo !== reg.cavalo &&
       r.carreta && r.carreta.toUpperCase() === carretaReg &&
       r.saida &&
@@ -4847,7 +4892,7 @@ function construirPassosTour() {
       { target: 'btn-rua', titulo: 'Rua', texto: 'Mostra os caminhões que já saíram e ainda não retornaram. Toque num caminhão pra ver data e hora da saída, motorista e destino. O botão "↻ Atualizar status" recalcula a lista, e o (?) explica a tela.', aoEntrar: () => abrirRua() },
       { target: 'btn-config', titulo: 'Configurações', texto: 'Backup, exportar registros (você escolhe o período De/Até e o formato: Excel, PDF ou HTML) e encerrar turno remotamente ficam numa área restrita, protegida pela senha mestra do administrador.' },
       { target: 'btn-banco-placas', titulo: 'Banco de placas', texto: 'O cadastro das placas dos cavalos da frota estão disponíveis para consulta livre. Incluir uma placa não cadastrada no banco de dados exige a senha de usuário da portaria que estiver logado, ou a senha mestra de administrador, já a exclusão de uma placa cadastrada requer a senha mestra de administrador', aoEntrar: () => abrirConfiguracoes() },
-      { target: 'tab-btn-historico', titulo: 'Aba Histórico', texto: 'Aqui você busca registros antigos filtrando por cavalo, carreta ou motorista, com um período De/Até. Sem escolher nenhuma data, o sistema mostra sempre os últimos 30 dias.', aoEntrar: () => { document.getElementById('config-overlay').classList.remove('open'); showTab('historico'); } }
+      { target: 'tab-btn-historico', titulo: 'Aba Histórico', texto: 'Aqui você busca registros antigos filtrando por cavalo, carreta ou motorista, com um período De/Até. Sem escolher nenhuma data, o sistema mostra sempre os últimos 15 dias.', aoEntrar: () => { document.getElementById('config-overlay').classList.remove('open'); showTab('historico'); } }
     );
   } else {
     passos.push({ target: ['tab-btn-lista', 'tab-btn-historico'], titulo: 'Abas Registros e Histórico', texto: 'Depois de liberar o acesso, essas abas mostram todos os registros, o Pátio, a Rua e o banco de placas.' });
