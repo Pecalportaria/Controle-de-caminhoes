@@ -44,6 +44,7 @@ import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, query, or
     // e sincronizam automaticamente quando a conexão voltar
     try {
       await enableIndexedDbPersistence(db);
+      window._persistencia = true;
     } catch (persistErr) {
       // Falha comum: múltiplas abas abertas (failed-precondition) ou navegador sem suporte (unimplemented)
       console.warn('Persistência offline não ativada:', persistErr.code);
@@ -75,7 +76,12 @@ import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, query, or
       }
       return deleteDoc(ref, ...args);
     };
-    window._onSnapshot = onSnapshot;
+    // Anota o tamanho de cada conjunto sincronizado (não faz leituras extras)
+    window._tamanhos = {};
+    window._onSnapshot = (ref, cb, ...resto) => onSnapshot(ref, (snap) => {
+      if (snap.docs && snap.size) window._tamanhos[snap.docs[0].ref.parent.id] = snap.size;
+      cb(snap);
+    }, ...resto);
     const turnoRef = () => doc(db, 'config', 'turno');
     // Devolve null se assumiu o turno, ou os dados do turno que já está ativo
     window._assumirTurno = (dados) => runTransaction(db, async (tx) => {
@@ -714,6 +720,7 @@ body.kb-aberto .acesso-restrito-box{padding-bottom:var(--kb-h,340px)}
       <span>⚙️ Configurações</span>
       <button class="modal-close" onclick="document.getElementById('config-overlay').classList.remove('open')">✕</button>
     </div>
+    <button class="btn-csv" onclick="mostrarConsumo()" style="width:100%;margin-bottom:10px">📊 Medir consumo do Firebase</button>
     <div style="font-size:12px;color:#546E7A;margin-bottom:16px">Ações administrativas e exportação de dados</div>
     <div style="display:flex;flex-direction:column;gap:10px">
       <div style="border:2px solid #E53935;border-radius:var(--radius-lg);padding:14px;background:#8B1A1A26;box-shadow:0 0 0 1px #C6282840, 0 0 14px #C6282840;display:flex;flex-direction:column;gap:10px">
@@ -3336,6 +3343,14 @@ document.getElementById('modal-overlay').addEventListener('mousedown', function(
 // Data de corte usada tanto pelo listener em tempo real quanto pelo filtro da
 // tela principal, pra saber se uma data pedida está "ao vivo" (local, rápido)
 // ou é histórico antigo (precisa buscar pontualmente no Firestore).
+function mostrarConsumo() {
+  const itens = Object.entries(window._tamanhos || {}).sort((a, b) => b[1] - a[1]);
+  const total = itens.reduce((t, x) => t + x[1], 0);
+  alert('Uma sincronização completa lê cerca de ' + total + ' documentos:\n\n' +
+    itens.map(x => x[0] + ': ' + x[1]).join('\n') +
+    '\n\nCópia no aparelho: ' + (window._persistencia ? 'ATIVA' : 'DESATIVADA (cada abertura baixa tudo)'));
+}
+
 function dataCorteLocal() {
   const d = new Date(Date.now() - (LIMITE_DIAS_LISTENER_GLOBAL * 24 * 60 * 60 * 1000));
   return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
