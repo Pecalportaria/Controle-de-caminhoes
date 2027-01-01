@@ -83,6 +83,7 @@ import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, query, or
       cb(snap);
     }, ...resto);
     const turnoRef = () => doc(db, 'config', 'turno');
+    window._excluirMotorista = (id, nome) => setDoc(doc(db, 'motoristasConhecidos', id), { motorista: nome, excluido: true });
     // Devolve null se assumiu o turno, ou os dados do turno que já está ativo
     window._assumirTurno = (dados) => runTransaction(db, async (tx) => {
       const s = await tx.get(turnoRef());
@@ -428,6 +429,7 @@ body.kb-aberto .acesso-restrito-box{padding-bottom:var(--kb-h,340px)}
   <button class="tab active" id="tab-btn-registrar" onclick="showTab('registrar')">Registrar</button>
   <button class="tab" id="tab-btn-lista" onclick="showTab('lista')">Registros</button>
   <button class="tab" id="tab-btn-historico" onclick="showTab('historico')">Histórico</button>
+  <button class="tab" id="tab-btn-motoristas" onclick="showTab('motoristas')">Motoristas</button>
 </div>
 
 <!-- REGISTRAR -->
@@ -468,6 +470,13 @@ body.kb-aberto .acesso-restrito-box{padding-bottom:var(--kb-h,340px)}
   <div class="lista-body">
     <div id="lista"></div>
   </div>
+</div>
+
+<!-- MOTORISTAS -->
+<div class="section" id="tab-motoristas" style="overflow-y:auto;padding:12px">
+  <input id="busca-motorista" placeholder="Buscar motorista" autocomplete="off" oninput="renderMotoristas()" style="width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #1565C0;background:#0A1628;color:#fff;font-size:15px">
+  <div id="motoristas-total" style="font-size:12px;color:#90A4AE;margin:8px 2px"></div>
+  <div id="motoristas-lista"></div>
 </div>
 
 <!-- HISTÓRICO -->
@@ -1012,6 +1021,9 @@ let _ruaAtual = []; // última lista renderizada da Rua (para o popup de detalhe
 let ajustesPatio = []; // ajustes manuais de inclusão/retirada do pátio
 let cavalosCadastrados = []; // banco de dados de placas de cavalo cadastradas
 let destinosConhecidos = []; // destinos já usados alguma vez (independente de data)
+let motoristasExcluidos = new Set(); // não são sugeridos no registro
+let _idsMotoristas = {};             // nome -> id do documento
+const motoristaAtivo = (m) => (m && !motoristasExcluidos.has(m)) ? m : '';
 let motoristasConhecidos = []; // motoristas já usados alguma vez (independente de data)
 // Estado (último evento conhecido) de cada cavalo, independente de quando
 // aconteceu — corrige o Pátio/Rua "esquecerem" caminhões parados há mais de
@@ -1403,13 +1415,22 @@ function _ouvir_destinosConhecidos() {
   }));
 }
 
+let _pararMotoristas = null;
+function ouvirMotoristas() {
+  if (window._fbReady && !_pararMotoristas) _ouvir_motoristasConhecidos();
+}
+
 function _ouvir_motoristasConhecidos() {
   const q6 = window._col('motoristasConhecidos');
-  _cadastrosAtivos.push(window._onSnapshot(q6, (snap) => {
-    motoristasConhecidos = snap.docs.map(d => d.data().motorista).filter(m => m && m.length > 0);
+  _pararMotoristas = window._onSnapshot(q6, (snap) => {
+    const docs = snap.docs.map(d => ({ ...d.data(), _id: d.id })).filter(d => d.motorista);
+    _idsMotoristas = Object.fromEntries(docs.map(d => [d.motorista, d._id]));
+    motoristasExcluidos = new Set(docs.filter(d => d.excluido).map(d => d.motorista));
+    motoristasConhecidos = docs.filter(d => !d.excluido).map(d => d.motorista);
+    renderMotoristas();
   }, (err) => {
     console.error('Firestore erro (motoristasConhecidos):', err);
-  }));
+  });
 }
 
 let _cadastrosAtivos = [];
@@ -1419,7 +1440,8 @@ function sincronizarCadastros() {
   // só troca a janela depois de saber quem está no turno
   if (_turnoCarregado && dias !== _diasAoVivo && _pararRegistros) { _diasAoVivo = dias; ouvirRegistros(); }
   if (euEstouLogado()) {
-    if (!_cadastrosAtivos.length) { _ouvir_destinosConhecidos(); _ouvir_motoristasConhecidos(); }
+    if (!_cadastrosAtivos.length) _ouvir_destinosConhecidos();
+    ouvirMotoristas();
   } else {
     _cadastrosAtivos.forEach(parar => parar());
     _cadastrosAtivos = [];
@@ -1486,6 +1508,7 @@ function senhaErrada(msg, callback) {
 
 function atualizarTurnoBar() {
   sincronizarCadastros();
+  renderMotoristas(); // mostra ou esconde o botão Excluir
   if (typeof atualizarPilulaTour === 'function') atualizarPilulaTour();
   const t = getTurno();
   const info = document.getElementById('turno-info');
@@ -1948,6 +1971,46 @@ async function salvarDestinoConhecido(destino) {
 
 // Mesma lógica para motorista, mas chamada direto ao salvar um registro (não
 // há tela de confirmação "motorista novo?" como existe para destino).
+function renderMotoristas() {
+  const el = document.getElementById('motoristas-lista');
+  if (!el) return;
+  const busca = semAcento(document.getElementById('busca-motorista').value.trim());
+  const nomes = motoristasConhecidos.filter(m => semAcento(m).includes(busca)).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  document.getElementById('motoristas-total').textContent = nomes.length + ' motorista(s)';
+  el.replaceChildren(...nomes.map(nome => {
+    const linha = document.createElement('div');
+    linha.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid #1e3358;color:#fff;font-size:14px';
+    const txt = document.createElement('span');
+    txt.textContent = nome;
+    const btn = document.createElement('button');
+    btn.textContent = 'Excluir';
+    btn.style.cssText = 'background:#B71C1C;color:#fff;border:none;border-radius:8px;padding:7px 12px;font-weight:700;cursor:pointer';
+    btn.onclick = () => excluirMotorista(nome);
+    linha.append(txt);
+    if (podeExcluirMotorista()) linha.append(btn);
+    return linha;
+  }));
+}
+
+const podeExcluirMotorista = () => euEstouLogado() || acessoAdmin();
+
+function excluirMotorista(nome) {
+  if (!podeExcluirMotorista()) return;
+  const confirmar = () => setTimeout(() => {
+    if (!podeExcluirMotorista() || !confirm('Excluir ' + nome + ' das sugestões?\nOs registros antigos não são apagados.')) return;
+    const id = _idsMotoristas[nome] || nome.replace(/\//g, '-').slice(0, 300);
+    window._excluirMotorista(id, nome)
+      .catch(() => alert('Não foi possível excluir agora. Tente novamente.'));
+    toast('Motorista excluído');
+  }, 150);
+  if (acessoAdmin()) { confirmar(); return; } // já entrou com a senha mestra
+  const porteiro = getPorteiros().find(x => x.nome === getTurno().nome);
+  pedirSenha('Excluir motorista', 'Digite a senha do porteiro logado', function conferir(senha) {
+    if (!porteiro || senha !== porteiro.senha) { senhaErrada('Senha incorreta!', conferir); return; }
+    confirmar();
+  });
+}
+
 async function salvarMotoristaConhecido(motorista) {
   const key = (motorista || '').trim();
   if (!key) return;
@@ -2133,9 +2196,9 @@ function sugerirInverso(cavalo) {
     sit = ultimo.situacao || 'carregado';
     // Item 4: sugerir mesmo motorista da entrada
     if (!vals.motorista && ultimo.motorista) {
-      vals.motorista = ultimo.motorista;
+      vals.motorista = motoristaAtivo(ultimo.motorista);
       if (!window._sugestoes) window._sugestoes = {};
-      window._sugestoes['motorista'] = ultimo.motorista;
+      window._sugestoes['motorista'] = motoristaAtivo(ultimo.motorista);
     }
   } else if (ultimo.saida) {
     // Último foi SAÍDA → próximo deve ser ENTRADA
@@ -2178,7 +2241,7 @@ function aplicarSugestoes(cavalo) {
   const ultimaSaida = ehEntrada ? buscarUltimaSaida(cavalo) : null;
   const sug = buscarSugestoes(cavalo);
   const carretaSugerida   = (ultimaSaida && ultimaSaida.carreta)   || (sug && sug.carreta);
-  const motoristaSugerido = (ultimaSaida && ultimaSaida.motorista) || (sug && sug.motorista);
+  const motoristaSugerido = motoristaAtivo(ultimaSaida && ultimaSaida.motorista) || motoristaAtivo(sug && sug.motorista);
   if (carretaSugerida)   { vals.carreta   = carretaSugerida;   window._sugestoes.carreta   = carretaSugerida;   }
   if (motoristaSugerido) { vals.motorista = motoristaSugerido; window._sugestoes.motorista = motoristaSugerido; }
 }
@@ -2198,7 +2261,7 @@ async function aplicarSugestoesCompleto(cavalo) {
         const ultimaSaida = ehEntrada ? buscarUltimaSaida(cavalo, completo) : null;
         const sug = buscarSugestoes(cavalo, completo);
         const carretaSugerida   = (ultimaSaida && ultimaSaida.carreta)   || (sug && sug.carreta);
-        const motoristaSugerido = (ultimaSaida && ultimaSaida.motorista) || (sug && sug.motorista);
+        const motoristaSugerido = motoristaAtivo(ultimaSaida && ultimaSaida.motorista) || motoristaAtivo(sug && sug.motorista);
         if (carretaSugerida)   { vals.carreta   = carretaSugerida;   window._sugestoes.carreta   = carretaSugerida;   }
         if (motoristaSugerido) { vals.motorista = motoristaSugerido; window._sugestoes.motorista = motoristaSugerido; }
       }
@@ -2604,7 +2667,7 @@ function analisarInconsistencia() {
     motoristasDocavalo.forEach(m => freq[m] = (freq[m]||0)+1);
     const total = motoristasDocavalo.length;
     const habitualMotorista = Object.entries(freq).sort((a,b)=>b[1]-a[1])[0];
-    if (habitualMotorista && !freq[vals.motorista] && habitualMotorista[1]/total >= 0.5) {
+    if (habitualMotorista && motoristaAtivo(habitualMotorista[0]) && !freq[vals.motorista] && habitualMotorista[1]/total >= 0.5) {
       alertas.push(`Cavalo ${vals.cavalo} normalmente é dirigido por <b>${habitualMotorista[0]}</b>`);
     }
   }
@@ -3015,7 +3078,7 @@ function showTab(t) {
   document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
   document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
   document.getElementById('tab-'+t).classList.add('active');
-  ['registrar','lista','historico'].forEach((n,i) => { if(n===t) document.querySelectorAll('.tab')[i].classList.add('active'); });
+  ['registrar','lista','historico','motoristas'].forEach((n,i) => { if(n===t) document.querySelectorAll('.tab')[i].classList.add('active'); });
   
   // Mostrar/ocultar header baseado na aba
   const header = document.querySelector('.header');
@@ -3031,6 +3094,11 @@ function showTab(t) {
   if (t==='lista') {
     document.getElementById('tab-lista').style.height = avail + 'px';
     renderLista();
+  }
+  if (t==='motoristas') {
+    document.getElementById('tab-motoristas').style.height = avail + 'px';
+    ouvirMotoristas();
+    renderMotoristas();
   }
   if (t==='historico') {
     document.getElementById('tab-historico').style.height = avail + 'px';
