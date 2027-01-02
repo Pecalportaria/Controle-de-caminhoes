@@ -416,6 +416,7 @@ body.kb-aberto .acesso-restrito-box{padding-bottom:var(--kb-h,340px)}
   <div class="header-top">
     <span class="header-title">TransPecal</span>
     <span class="header-badge" id="ano-badge">2026</span>
+    <button id="btn-config" onclick="abrirConfiguracoes()" title="Configurações" aria-label="Configurações" style="width:32px;height:32px;border-radius:50%;background:#102040;border:1px solid #1565C0;font-size:16px;line-height:1;padding:0;cursor:pointer">⚙️</button>
     <button id="tour-help-btn" class="tour-pilula" onclick="iniciarTour()" aria-label="Tour guiado — como usar o app"><span class="tp-i">?</span>TOUR</button>
   </div>
   <div class="header-sub">Controle de entrada e saída de caminhões</div>
@@ -463,7 +464,7 @@ body.kb-aberto .acesso-restrito-box{padding-bottom:var(--kb-h,340px)}
       </span>
       <button class="btn-csv" id="btn-patio" onclick="abrirPatio()" style="background:#2E7D32;color:#fff;border:2px solid #FFFFFF;padding:11px 10px;font-size:13px;flex:0 0 auto;white-space:nowrap">PÁTIO</button>
       <button class="btn-csv" id="btn-rua" onclick="abrirRua()" style="background:#C62828;color:#fff;border:2px solid #FFFFFF;padding:11px 10px;font-size:13px;flex:0 0 auto;white-space:nowrap">RUA</button>
-      <button class="btn-csv" id="btn-config" onclick="abrirConfiguracoes()" title="Configurações" style="padding:11px 10px;font-size:15px;flex:0 0 auto;white-space:nowrap">⚙️</button>
+      <button class="btn-csv" id="btn-ajuste-patio" onclick="abrirAjustePatio()" title="Ajuste manual do Pátio" style="padding:11px 10px;font-size:15px;flex:0 0 auto;white-space:nowrap">⚙️</button>
     </div>
   </div>
   <div class="lista-body">
@@ -814,7 +815,6 @@ body.kb-aberto .acesso-restrito-box{padding-bottom:var(--kb-h,340px)}
         <span>🏭 PÁTIO</span>
         <div style="display:flex;gap:14px;align-items:center">
           <button class="modal-close" onclick="abrirAjudaPatio()" title="Ajuda" style="font-size:16px;padding:6px;border:1px solid #1565C0;border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;color:#90CAF9;background:#1565C040">?</button>
-          <button class="modal-close" onclick="abrirAjustePatio()" title="Ajuste manual" style="font-size:18px;padding:6px">⚙️</button>
           <button class="modal-close" onclick="document.getElementById('patio-overlay').classList.remove('open')" style="padding:6px">✕</button>
         </div>
       </div>
@@ -1314,7 +1314,7 @@ function abrirAjudaPatio() {
   abrirAjudaGenerica('Pátio', '<ul style="margin:0;padding-left:18px">'
     + '<li style="margin-bottom:8px"><b>Toque em qualquer caminhão</b> da lista pra ver os detalhes: data e hora da entrada, motorista e destino.</li>'
     + '<li style="margin-bottom:8px"><b>Toque no status</b> (CARREGADO/VAZIO) de um caminhão pra alternar entre um e outro — útil pra corrigir ou atualizar a situação sem precisar editar o registro inteiro.</li>'
-    + '<li>O botão <b>⚙️</b> serve pra fazer um <b>ajuste manual</b>, pra corrigir a lista à mão nos casos raros em que ela não bate com a realidade (ex: caminhão que entrou sem que o sistema tenha percebido). Use só quando for realmente necessário.</li>'
+    + '<li>O botão <b>⚙️</b>, ao lado de PÁTIO e RUA, serve pra fazer um <b>ajuste manual</b>, pra corrigir a lista à mão nos casos raros em que ela não bate com a realidade (ex: caminhão que entrou sem que o sistema tenha percebido). Use só quando for realmente necessário.</li>'
     + '</ul>');
 }
 
@@ -5062,7 +5062,7 @@ function construirPassosTour() {
   if (acessoLiberado()) {
     passos.push(
       { target: 'tab-btn-lista', titulo: 'Aba Registros', texto: 'Aqui ficam os registros do dia: a tela mostra o último registro efetuado, basta rolar a tela para ver os demais (troque a data pra ver outro). Toque no cavalo, na carreta ou no motorista pra ver o histórico. Itens com 🕓 estão pendentes: toque neles pra completar, ou use "Confirmar saída agora" no Stand By. As funções Editar e Remover pedem senha.', aoEntrar: () => showTab('lista') },
-      { target: 'btn-patio', titulo: 'Pátio', texto: 'Mostra os caminhões que estão dentro do pátio agora. Toque num caminhão pra ver os detalhes, ou no status (Carregado/Vazio) para alterar, mediante uso de senha. Na parte superior da tela, os ícones "?" tira dúvidas e "⚙️" faz ajuste manual (somente com uso de senha de usuário da portaria); "↻ Atualizar status" recalcula a lista.', aoEntrar: () => abrirPatio() },
+      { target: 'btn-patio', titulo: 'Pátio', texto: 'Mostra os caminhões que estão dentro do pátio agora. Toque num caminhão pra ver os detalhes, ou no status (Carregado/Vazio) para alterar, mediante uso de senha. Na parte superior da tela, o ícone "?" tira dúvidas; o "⚙️" ao lado de PÁTIO e RUA faz ajuste manual (somente com uso de senha de usuário da portaria); "↻ Atualizar status" recalcula a lista.', aoEntrar: () => abrirPatio() },
       { target: 'btn-rua', titulo: 'Rua', texto: 'Mostra os caminhões que já saíram e ainda não retornaram. Toque num caminhão pra ver data e hora da saída, motorista e destino. O botão "↻ Atualizar status" recalcula a lista, e o (?) explica a tela.', aoEntrar: () => abrirRua() },
       { target: 'btn-config', titulo: 'Configurações', texto: 'Backup, exportar registros (você escolhe o período De/Até e o formato: Excel, PDF ou HTML) e encerrar turno remotamente ficam numa área restrita, protegida pela senha mestra do administrador.' },
       { target: 'btn-banco-placas', titulo: 'Banco de placas', texto: 'O cadastro das placas dos cavalos da frota estão disponíveis para consulta livre. Incluir uma placa não cadastrada no banco de dados exige a senha de usuário da portaria que estiver logado, ou a senha mestra de administrador, já a exclusão de uma placa cadastrada requer a senha mestra de administrador', aoEntrar: () => abrirConfiguracoes() },
