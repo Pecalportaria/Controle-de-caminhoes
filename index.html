@@ -3747,12 +3747,15 @@ function limparDatasHistorico() {
 // Nova consulta: ao tocar em cavalo, motorista ou carreta depois de uma busca,
 // as datas da busca anterior são apagadas
 const CAMPOS_BUSCA = ['hist-cavalo','hist-motorista','hist-carreta'];
-document.addEventListener('focusin', (e) => {
+const _temTermo = () => CAMPOS_BUSCA.map(id => document.getElementById(id).value.trim()).join('');
+const _temData = () => document.getElementById('hist-data-de').value || document.getElementById('hist-data-ate').value;
+// Tocar em qualquer campo de busca depois de uma consulta zera as datas
+function novaConsulta(e) {
   if (!CAMPOS_BUSCA.includes(e.target.id)) return;
-  const houveConsulta = CAMPOS_BUSCA.some(id => document.getElementById(id).value.trim());
-  const temData = document.getElementById('hist-data-de').value || document.getElementById('hist-data-ate').value;
-  if (houveConsulta && temData) { limparDatasHistorico(); renderHistorico(); }
-});
+  if (_temTermo() && _temData()) { limparDatasHistorico(); renderHistorico(); }
+}
+['pointerdown','focusin','click'].forEach(ev => document.addEventListener(ev, novaConsulta, true));
+let _ultimoTermo = '';
 
 function limitesDoPeriodo() {
   const deVal = document.getElementById('hist-data-de')?.value || '';
@@ -3789,6 +3792,10 @@ async function _buscarPeriodoNoServidor(ini, fimExclusivo) {
 }
 
 async function renderHistorico() {
+  // apagar a busca (pelo teclado ou botão) também zera as datas
+  const termo = _temTermo();
+  if (!termo && _ultimoTermo && _temData()) limparDatasHistorico();
+  _ultimoTermo = termo;
   const cavalo   = (document.getElementById('hist-cavalo')?.value||'').trim().toUpperCase();
   const motorista= (document.getElementById('hist-motorista')?.value||'').trim().toUpperCase();
   const carreta  = (document.getElementById('hist-carreta')?.value||'').trim().toUpperCase();
