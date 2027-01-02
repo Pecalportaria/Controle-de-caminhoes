@@ -77,6 +77,12 @@ import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, query, or
     };
     window._onSnapshot = onSnapshot;
     const turnoRef = () => doc(db, 'config', 'turno');
+    window._trocarSenhaPorteiro = (nome, senha) => runTransaction(db, async (tx) => {
+      const ref = doc(db, 'config', 'porteiros');
+      const snap = await tx.get(ref);
+      const lista = (snap.data()?.lista || []).map(p => p.nome === nome ? { ...p, senha } : p);
+      tx.set(ref, { lista });
+    });
     window._excluirMotorista = (id, nome) => setDoc(doc(db, 'motoristasConhecidos', id), { motorista: nome, excluido: true });
     // Devolve null se assumiu o turno, ou os dados do turno que já está ativo
     window._assumirTurno = (dados) => runTransaction(db, async (tx) => {
@@ -726,6 +732,7 @@ body.kb-aberto .acesso-restrito-box{padding-bottom:var(--kb-h,340px)}
       <div style="text-align:center;font-size:10.5px;color:#546E7A;margin:2px 0">— fora da área restrita, consulta livre para todos —</div>
       <button class="btn-csv" id="btn-banco-placas" onclick="abrirBancoCavalos()" style="background:#6A1B9A20;border-color:#8E24AA40;color:#CE93D8;padding:14px;font-size:14px;text-align:center">🗄️ BANCO DE DADOS — PLACAS</button>
       <button class="btn-csv" onclick="abrirMotoristas()" style="padding:14px;font-size:14px;text-align:center">👤 MOTORISTAS</button>
+      <button class="btn-trocar-senha" onclick="abrirTrocaSenha()" style="display:none;width:100%;padding:12px;background:none;border:1px solid #1565C0;border-radius:10px;color:#64B5F6;font-size:14px;font-weight:700;cursor:pointer">🔑 Alterar senha de porteiro</button>
     </div>
   </div>
 </div>
@@ -897,6 +904,20 @@ body.kb-aberto .acesso-restrito-box{padding-bottom:var(--kb-h,340px)}
   </div>
 </div>
 
+<div class="modal-overlay" id="troca-senha-overlay" style="z-index:420">
+  <div class="modal">
+    <div class="modal-title">
+      <span>🔑 Alterar senha</span>
+      <button class="modal-close" onclick="document.getElementById('troca-senha-overlay').classList.remove('open')">✕</button>
+    </div>
+    <select id="troca-porteiro" style="width:100%;padding:12px;border-radius:10px;border:1px solid #1565C0;background:#102040;color:#fff;font-size:15px"></select>
+    <input inputmode="none" data-kb="num" type="password" id="troca-atual" placeholder="Senha atual" autocomplete="off" style="width:100%;box-sizing:border-box;padding:12px;margin-top:10px;border-radius:10px;border:1px solid #1565C0;background:#102040;color:#fff;font-size:15px">
+    <input inputmode="none" data-kb="num" type="password" id="troca-nova" placeholder="Nova senha (mínimo 4 números)" autocomplete="off" style="width:100%;box-sizing:border-box;padding:12px;margin-top:10px;border-radius:10px;border:1px solid #1565C0;background:#102040;color:#fff;font-size:15px">
+    <input inputmode="none" data-kb="num" type="password" id="troca-confirma" placeholder="Repita a nova senha" autocomplete="off" style="width:100%;box-sizing:border-box;padding:12px;margin-top:10px;border-radius:10px;border:1px solid #1565C0;background:#102040;color:#fff;font-size:15px">
+    <button onclick="salvarTrocaSenha()" style="width:100%;padding:13px;margin-top:14px;background:#1565C0;color:#fff;border:none;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer">Salvar</button>
+  </div>
+</div>
+
 <div class="modal-overlay" id="senha-overlay" style="align-items:center;padding:0 24px;z-index:430">
   <div style="background:#0D1F3C;border-radius:var(--radius-lg);width:100%;max-width:340px;padding:24px 20px;border:1px solid #1565C040">
     <div style="font-family:'Barlow Condensed',sans-serif;font-size:18px;font-weight:800;color:#fff;margin-bottom:6px;letter-spacing:.04em" id="senha-titulo">Senha</div>
@@ -927,6 +948,7 @@ body.kb-aberto .acesso-restrito-box{padding-bottom:var(--kb-h,340px)}
       <button onclick="cancelarLoginTurno()" style="flex:1;padding:11px;background:transparent;color:#546E7A;border:1px solid #1565C040;border-radius:var(--radius);font-family:'Barlow Condensed',sans-serif;font-size:14px;font-weight:700;cursor:pointer;text-transform:uppercase">Cancelar</button>
       <button onclick="confirmarLoginTurno()" style="flex:1;padding:11px;background:#1565C0;color:#fff;border:none;border-radius:var(--radius);font-family:'Barlow Condensed',sans-serif;font-size:14px;font-weight:700;cursor:pointer;text-transform:uppercase">Entrar</button>
     </div>
+    <button class="btn-trocar-senha" onclick="abrirTrocaSenha()" style="display:none;width:100%;padding:12px;background:none;border:1px solid #1565C0;border-radius:10px;color:#64B5F6;font-size:14px;font-weight:700;cursor:pointer">🔑 Alterar senha de porteiro</button>
     <button onclick="abrirGerenciarPorteiros()" style="width:100%;padding:9px;background:none;color:#546E7A;border:none;font-family:'Barlow',sans-serif;font-size:12px;cursor:pointer;text-decoration:underline">Gerenciar porteiros</button>
   </div>
 </div>
@@ -1505,6 +1527,7 @@ function senhaErrada(msg, callback) {
 }
 
 function atualizarTurnoBar() {
+  atualizarBotoesSenha();
   sincronizarCadastros();
   renderMotoristas(); // mostra ou esconde o botão Excluir
   if (typeof atualizarPilulaTour === 'function') atualizarPilulaTour();
@@ -1569,6 +1592,8 @@ async function confirmarSenhaLeitura() {
     return;
   }
   sessionStorage.setItem('acesso_leitura', '1');
+  if (porteiro) sessionStorage.setItem('entrou_porteiro', porteiro.nome);
+  setTimeout(atualizarBotoesSenha, 0);
   if (admin) {
     sessionStorage.setItem('acesso_admin', '1');
     toast('Acesso de administrador liberado');
@@ -1969,6 +1994,47 @@ async function salvarDestinoConhecido(destino) {
 
 // Mesma lógica para motorista, mas chamada direto ao salvar um registro (não
 // há tela de confirmação "motorista novo?" como existe para destino).
+// Quem pode trocar senha: senha mestra (qualquer porteiro), porteiro logado
+// ou quem abriu o app com a própria senha de porteiro. Consulta não pode.
+function porteiroDestaSessao() {
+  if (euEstouLogado()) return getTurno().nome;
+  return sessionStorage.getItem('entrou_porteiro') || '';
+}
+const podeTrocarSenha = () => acessoAdmin() || !!porteiroDestaSessao();
+
+function atualizarBotoesSenha() {
+  document.querySelectorAll('.btn-trocar-senha').forEach(b => b.style.display = podeTrocarSenha() ? '' : 'none');
+}
+
+function abrirTrocaSenha() {
+  if (!podeTrocarSenha()) return;
+  const nomes = getPorteiros().map(p => p.nome).filter(n => acessoAdmin() || n === porteiroDestaSessao());
+  document.getElementById('troca-porteiro').replaceChildren(...nomes.map(n => new Option(n, n)));
+  ['troca-atual','troca-nova','troca-confirma'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('troca-atual').style.display = acessoAdmin() ? 'none' : '';
+  document.getElementById('troca-senha-overlay').classList.add('open');
+}
+
+async function salvarTrocaSenha() {
+  if (!podeTrocarSenha()) return;
+  const nome = document.getElementById('troca-porteiro').value;
+  const atual = document.getElementById('troca-atual').value;
+  const nova = document.getElementById('troca-nova').value;
+  const p = getPorteiros().find(x => x.nome === nome);
+  if (!p) { toast('Selecione o porteiro'); return; }
+  if (!acessoAdmin() && (nome !== porteiroDestaSessao() || atual !== p.senha)) { toast('Senha atual incorreta!'); return; }
+  if (!/^\d{4,}$/.test(nova)) { toast('Use pelo menos 4 números'); return; }
+  if (nova !== document.getElementById('troca-confirma').value) { toast('A confirmação não confere'); return; }
+  if (getPorteiros().some(x => x.nome !== nome && x.senha === nova) || await ehSenhaMestra(nova)) { toast('Escolha outra senha'); return; }
+  try {
+    await window._trocarSenhaPorteiro(nome, nova);
+    document.getElementById('troca-senha-overlay').classList.remove('open');
+    toast('Senha alterada ✓');
+  } catch (e) {
+    alert('A senha NÃO foi alterada. Verifique a internet e tente novamente.\nCódigo: ' + (e.code || e.message));
+  }
+}
+
 function abrirMotoristas() {
   ouvirMotoristas();
   document.getElementById('busca-motorista').value = '';
@@ -3428,6 +3494,27 @@ document.getElementById('modal-overlay').addEventListener('mousedown', function(
 // Data de corte usada tanto pelo listener em tempo real quanto pelo filtro da
 // tela principal, pra saber se uma data pedida está "ao vivo" (local, rápido)
 // ou é histórico antigo (precisa buscar pontualmente no Firestore).
+function ouvirRegistros() {
+  if (_pararRegistros) _pararRegistros();
+  const dataCorteListener = dataCorteLocal();
+  const q = window._query(
+    window._col('registros'),
+    window._where('data', '>=', dataCorteListener),
+    window._orderBy('data','desc')
+  );
+  _pararRegistros = window._onSnapshot(q, (snap) => {
+    regs = snap.docs.map(d => { const data = d.data(); return { ...data, id: data.id || Number(d.id) }; });
+    localStorage.setItem('ctrl_v2', JSON.stringify(regs));
+    renderLista();
+    if (document.getElementById('patio-overlay')?.classList.contains('open')) renderPatio();
+    if (document.getElementById('rua-overlay')?.classList.contains('open')) renderRua();
+    if (typeof agendarAtualizacaoStatus === 'function') agendarAtualizacaoStatus(1500);
+  }, (err) => {
+    console.error('Firestore erro:', err);
+    toast('Erro de conexão — usando dados locais');
+  });
+}
+
 function dataCorteLocal() {
   const d = new Date(Date.now() - (_diasAoVivo * 24 * 60 * 60 * 1000));
   return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
