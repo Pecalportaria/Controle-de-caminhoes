@@ -3457,6 +3457,7 @@ function renderLista() {
   if (!document.getElementById('tab-lista')?.classList.contains('active')) return;
   const fd = g('filtro-data');
   const el = document.getElementById('lista');
+  if (consultaRestrita(fd)) { el.innerHTML = AVISO_RESTRITO; return; }
 
   // Data fora da janela "ao vivo" (mais antiga que os últimos 30 dias):
   // busca pontualmente no Firestore em vez de filtrar o array local, já que
@@ -3714,6 +3715,28 @@ const _cacheHistoricoPorPeriodo = {};
 // então o caso padrão não gera NENHUMA leitura extra no Firestore (ver uso
 // logo abaixo, em renderHistorico). "Até" é inclusivo: internamente vira o
 // dia seguinte, pra pegar os registros do próprio dia final também.
+// Consulta livre até 30 dias; mais antigo exige senha (ou aparelho logado / senha mestra)
+const DIAS_CONSULTA_LIVRE = 30;
+let _consultaLiberada = false;
+function corteConsultaLivre() {
+  const d = new Date(Date.now() - DIAS_CONSULTA_LIVRE * 86400000);
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+function consultaRestrita(...datas) {
+  if (euEstouLogado() || acessoAdmin() || _consultaLiberada) return false;
+  return datas.some(d => d && d < corteConsultaLivre());
+}
+function liberarConsulta() {
+  pedirSenha('Consulta restrita', 'Digite a senha de portaria ou a senha mestra', async function conferir(senha) {
+    const ok = getPorteiros().some(p => p.senha === senha) || await ehSenhaMestra(senha);
+    if (!ok) { senhaErrada('Senha incorreta!', conferir); return; }
+    _consultaLiberada = true;
+    renderLista();
+    if (document.getElementById('tab-historico').classList.contains('active')) renderHistorico();
+  }, true);
+}
+const AVISO_RESTRITO = '<div class="empty"><div class="empty-icon">🔒</div><p>Consulta restrita: períodos com mais de 30 dias só com a senha de portaria ou a senha mestra.</p><button class="btn-csv" onclick="liberarConsulta()" style="padding:12px 18px;font-size:14px">Digitar senha</button></div>';
+
 function limitesDoPeriodo() {
   const deVal = document.getElementById('hist-data-de')?.value || '';
   const ateVal = document.getElementById('hist-data-ate')?.value || '';
@@ -3763,6 +3786,7 @@ async function renderHistorico() {
   }
 
   const { ini, fimExclusivo } = limitesDoPeriodo();
+  if (consultaRestrita(ini, dataAteVal)) { el.innerHTML = AVISO_RESTRITO; return; }
 
   // Modo exato (veio de um clique em card): reaproveita a busca por igualdade
   // já feita/cacheada pra esse cavalo/motorista/carreta específico, e só
@@ -3775,7 +3799,7 @@ async function renderHistorico() {
       let listaCompleta;
       try {
         // Até 30 dias usa o que já está no aparelho; só período antigo consulta o servidor
-        listaCompleta = ini < corteHistorico()
+        listaCompleta = ini < corteConsultaLivre()
           ? await buscarHistoricoPorCampoExato(campo, valor)
           : (await buscarRegistrosPorPeriodo(ini, fimExclusivo)).filter(r => (r[campo] || '').toUpperCase() === String(valor).toUpperCase());
       } catch (err) {
