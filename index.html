@@ -3080,6 +3080,7 @@ function showTab(t) {
   // (mesmo que o app não tenha sido fechado e mesmo que a data tenha virado).
   const vinhaDaLista = document.getElementById('tab-lista').classList.contains('active');
   if (t === 'lista' && !vinhaDaLista) document.getElementById('filtro-data').value = hoje();
+  if (t === 'historico' && !document.getElementById('tab-historico').classList.contains('active')) limparDatasHistorico();
   document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
   document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
   document.getElementById('tab-'+t).classList.add('active');
@@ -3736,6 +3737,22 @@ function liberarConsulta() {
   }, true);
 }
 const AVISO_RESTRITO = '<div class="empty"><div class="empty-icon">🔒</div><p>Consulta restrita: períodos com mais de 30 dias só com a senha de portaria ou a senha mestra.</p><button class="btn-csv" onclick="liberarConsulta()" style="padding:12px 18px;font-size:14px">Digitar senha</button></div>';
+
+function limparDatasHistorico() {
+  ['hist-data-de','hist-data-ate'].forEach(id => {
+    const campo = document.getElementById(id);
+    if (campo && campo.value) { campo.value = ''; campo.dispatchEvent(new Event('input')); }
+  });
+}
+// Nova consulta: ao tocar em cavalo, motorista ou carreta depois de uma busca,
+// as datas da busca anterior são apagadas
+const CAMPOS_BUSCA = ['hist-cavalo','hist-motorista','hist-carreta'];
+document.addEventListener('focusin', (e) => {
+  if (!CAMPOS_BUSCA.includes(e.target.id)) return;
+  const houveConsulta = CAMPOS_BUSCA.some(id => document.getElementById(id).value.trim());
+  const temData = document.getElementById('hist-data-de').value || document.getElementById('hist-data-ate').value;
+  if (houveConsulta && temData) { limparDatasHistorico(); renderHistorico(); }
+});
 
 function limitesDoPeriodo() {
   const deVal = document.getElementById('hist-data-de')?.value || '';
