@@ -732,8 +732,8 @@ body.kb-aberto .acesso-restrito-box{padding-bottom:var(--kb-h,340px)}
       </div>
       <div style="text-align:center;font-size:10.5px;color:#546E7A;margin:2px 0">— fora da área restrita, consulta livre para todos —</div>
       <button class="btn-csv" id="btn-banco-placas" onclick="abrirBancoCavalos()" style="background:#6A1B9A20;border-color:#8E24AA40;color:#CE93D8;padding:14px;font-size:14px;text-align:center">🗄️ BANCO DE DADOS — PLACAS</button>
-      <button class="btn-csv" onclick="abrirMotoristas()" style="padding:14px;font-size:14px;text-align:center">👤 MOTORISTAS</button>
-      <button class="btn-trocar-senha" onclick="abrirTrocaSenha()" style="display:none;width:100%;padding:12px;background:none;border:1px solid #1565C0;border-radius:10px;color:#64B5F6;font-size:14px;font-weight:700;cursor:pointer">🔑 Alterar senha de porteiro</button>
+      <button class="btn-csv" id="btn-motoristas" onclick="abrirMotoristas()" style="padding:14px;font-size:14px;text-align:center">👤 MOTORISTAS</button>
+      <button id="btn-senha-porteiro" class="btn-trocar-senha" onclick="abrirTrocaSenha()" style="display:none;width:100%;padding:12px;background:none;border:1px solid #1565C0;border-radius:10px;color:#64B5F6;font-size:14px;font-weight:700;cursor:pointer">🔑 Alterar senha de porteiro</button>
     </div>
   </div>
 </div>
@@ -5045,13 +5045,13 @@ let tourIndex = 0;
 function construirPassosTour() {
   const passos = [
     { target: null, titulo: 'Bem vindo ao Controle de Entrada e Saída de Caminhões da Transpecal', texto: 'Vamos fazer um tour rápido pelas principais telas do app. Você pode pular quando quiser, tocando em "Pular tour".' },
-    { target: null, titulo: 'Níveis de acesso', texto: 'O aplicativo possui diferentes níveis de acesso (consultas somente leitura para qualquer usuário/registros e edições para porteiros/acesso irrestrito para a gerência) e para cada nível o sistema exige uma senha específica.' }
+    { target: null, titulo: 'Níveis de acesso', texto: 'O aplicativo possui diferentes níveis de acesso (consulta somente leitura, porteiro para registrar e editar, e senha mestra para a gerência). Consultas de até 30 dias são livres; períodos mais antigos exigem senha de portaria ou mestra.' }
   ];
 
   if (!acessoLiberado()) {
     passos.push({ target: 'acesso-restrito-box', titulo: 'Área restrita', texto: 'Na primeira vez, é preciso digitar a senha de acesso para liberar a navegação (modo leitura). Depois disso o restante do app fica disponível.' });
   } else {
-    passos.push({ target: null, aoEntrar: () => { document.activeElement && document.activeElement.blur(); if (getTurno() || getPorteiros().length) abrirLoginTurno(true); }, titulo: 'Login do porteiro', texto: 'Aqui você faz login com seu nome e senha para iniciar o turno. Sem login, o app funciona só em modo leitura, sem poder registrar nada. Só um aparelho por vez pode ficar com o turno aberto.' });
+    passos.push({ target: null, aoEntrar: () => { document.activeElement && document.activeElement.blur(); if (getTurno() || getPorteiros().length) abrirLoginTurno(true); }, titulo: 'Login do porteiro', texto: 'Aqui você faz login com seu nome e senha para iniciar o turno. Sem login, o app funciona só em modo leitura, sem poder registrar nada. Só um aparelho por vez fica com o turno aberto, e só ele registra e faz o logout. De outro aparelho, o turno só é encerrado em Configurações, com a senha mestra.' });
   }
 
   passos.push(
@@ -5061,12 +5061,15 @@ function construirPassosTour() {
 
   if (acessoLiberado()) {
     passos.push(
-      { target: 'tab-btn-lista', titulo: 'Aba Registros', texto: 'Aqui ficam os registros do dia: a tela mostra o último registro efetuado, basta rolar a tela para ver os demais (troque a data pra ver outro). Toque no cavalo, na carreta ou no motorista pra ver o histórico. Itens com 🕓 estão pendentes: toque neles pra completar, ou use "Confirmar saída agora" no Stand By. As funções Editar e Remover pedem senha.', aoEntrar: () => showTab('lista') },
-      { target: 'btn-patio', titulo: 'Pátio', texto: 'Mostra os caminhões que estão dentro do pátio agora. Toque num caminhão pra ver os detalhes, ou no status (Carregado/Vazio) para alterar, mediante uso de senha. Na parte superior da tela, o ícone "?" tira dúvidas; o "⚙️" ao lado de PÁTIO e RUA faz ajuste manual (somente com uso de senha de usuário da portaria); "↻ Atualizar status" recalcula a lista.', aoEntrar: () => abrirPatio() },
+      { target: 'tab-btn-lista', titulo: 'Aba Registros', texto: 'Aqui ficam os registros do dia: a tela mostra o último registro efetuado, basta rolar a tela para ver os demais (troque a data pra ver outro; mais de 30 dias pede senha). Toque no cavalo, na carreta ou no motorista pra ver o histórico. Itens com 🕓 estão pendentes: toque neles pra completar, ou use "Confirmar saída agora" no Stand By. As funções Editar e Remover pedem senha.', aoEntrar: () => showTab('lista') },
+      { target: 'btn-patio', titulo: 'Pátio', texto: 'Mostra os caminhões que estão dentro do pátio agora. Toque num caminhão pra ver os detalhes, ou no status (Carregado/Vazio) para alterar, mediante uso de senha. Cada registro atualiza somente o caminhão registrado. Na parte superior, o ícone "?" tira dúvidas e "↻ Atualizar status" recalcula a lista.', aoEntrar: () => abrirPatio() },
       { target: 'btn-rua', titulo: 'Rua', texto: 'Mostra os caminhões que já saíram e ainda não retornaram. Toque num caminhão pra ver data e hora da saída, motorista e destino. O botão "↻ Atualizar status" recalcula a lista, e o (?) explica a tela.', aoEntrar: () => abrirRua() },
-      { target: 'btn-config', titulo: 'Configurações', texto: 'Backup, exportar registros (você escolhe o período De/Até e o formato: Excel, PDF ou HTML) e encerrar turno remotamente ficam numa área restrita, protegida pela senha mestra do administrador.' },
+      { target: 'btn-ajuste-patio', titulo: 'Ajuste manual do Pátio', texto: 'O ⚙️ ao lado de PÁTIO e RUA corrige a lista à mão quando ela não bate com a realidade. Só o aparelho logado, com a senha do porteiro, pode ajustar.', aoEntrar: () => { document.querySelectorAll('.modal-overlay.open:not(#tour-overlay)').forEach(e => e.classList.remove('open')); showTab('lista'); } },
+      { target: 'btn-config', aoEntrar: () => { document.querySelectorAll('.modal-overlay.open:not(#tour-overlay)').forEach(e => e.classList.remove('open')); }, titulo: 'Configurações', texto: 'Este ⚙️ fica na barra do turno, entre o nome do porteiro e o LOGIN/LOGOUT. Backup, exportar registros (você escolhe o período De/Até e o formato: Excel, PDF ou HTML) e encerrar turno remotamente ficam numa área restrita, protegida pela senha mestra do administrador.' },
       { target: 'btn-banco-placas', titulo: 'Banco de placas', texto: 'O cadastro das placas dos cavalos da frota estão disponíveis para consulta livre. Incluir uma placa não cadastrada no banco de dados exige a senha de usuário da portaria que estiver logado, ou a senha mestra de administrador, já a exclusão de uma placa cadastrada requer a senha mestra de administrador', aoEntrar: () => abrirConfiguracoes() },
-      { target: 'tab-btn-historico', titulo: 'Aba Histórico', texto: 'Aqui você busca registros antigos filtrando por cavalo, carreta ou motorista, com um período De/Até. Sem escolher nenhuma data, o sistema mostra sempre os últimos 15 dias.', aoEntrar: () => { document.getElementById('config-overlay').classList.remove('open'); showTab('historico'); } }
+      { target: 'btn-motoristas', titulo: 'Motoristas', texto: 'Lista dos motoristas usados nas sugestões. O aparelho logado (com a senha do porteiro) ou quem entrou com a senha mestra pode excluir um nome. Os registros antigos não são apagados.', aoEntrar: () => abrirConfiguracoes() },
+      ...(podeTrocarSenha() ? [{ target: 'btn-senha-porteiro', titulo: 'Alterar senha', texto: 'O porteiro altera a própria senha informando a atual; com a senha mestra é possível redefinir a de qualquer porteiro. Não aparece para quem entrou só para leitura.', aoEntrar: () => abrirConfiguracoes() }] : []),
+      { target: 'tab-btn-historico', titulo: 'Aba Histórico', texto: 'Aqui você busca registros antigos filtrando por cavalo, carreta ou motorista, com um período De/Até. Sem data, mostra os últimos 15 dias. Até 30 dias a consulta é livre; acima disso pede senha. Ao iniciar outra busca, as datas são limpas.', aoEntrar: () => { document.getElementById('config-overlay').classList.remove('open'); showTab('historico'); } }
     );
   } else {
     passos.push({ target: ['tab-btn-lista', 'tab-btn-historico'], titulo: 'Abas Registros e Histórico', texto: 'Depois de liberar o acesso, essas abas mostram todos os registros, o Pátio, a Rua e o banco de placas.' });
